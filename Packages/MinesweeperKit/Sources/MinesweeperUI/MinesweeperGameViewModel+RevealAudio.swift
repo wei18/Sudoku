@@ -25,9 +25,11 @@ extension MinesweeperGameViewModel {
     ///   - revealed exactly 1    → reveal (SFX only)
     ///   - revealed 0            → silent (tap on an already-revealed/flagged cell)
     /// Win/lose take precedence over the cell-delta so a winning flood-clear plays
-    /// the win cue, not the flood cue.
-    func fireRevealAudio(previousStatus: MinesweeperSessionStatus, revealedBefore: Int) {
-        let status = snapshot.status
+    /// the win cue, not the flood cue. Judged only from the `before` / `after`
+    /// pair of that reveal (#1123).
+    func fireRevealAudio(from before: MinesweeperSessionSnapshot, to after: MinesweeperSessionSnapshot) {
+        let status = after.status
+        let previousStatus = before.status
         if status == .lost, previousStatus != .lost {
             soundPlayer.play(.minesweeperExplosion)
             return
@@ -36,7 +38,7 @@ extension MinesweeperGameViewModel {
             soundPlayer.play(.minesweeperWin)
             return
         }
-        let delta = revealedCount(in: snapshot) - revealedBefore
+        let delta = revealedCount(in: after) - revealedCount(in: before)
         if delta > 1 {
             soundPlayer.play(.minesweeperFloodClear)
         } else if delta == 1 {

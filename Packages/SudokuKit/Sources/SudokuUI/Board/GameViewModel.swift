@@ -307,18 +307,22 @@ public final class GameViewModel {
             }
             await resyncFromSession()
 
-            if digit != nil {
-                // A rejected placement (outcome nil) falls back to the mirror
-                // for both sides: no new units, not a completion.
-                let before = outcome?.boardBefore ?? board
-                let after = outcome?.boardAfter ?? board
-                let completedGame = outcome?.completedGame ?? false
-                let units = SudokuUnit.newlyCompleted(touching: coord, from: before, to: after)
+            // #1124: a placement the session rejected (outcome nil, e.g. the
+            // game is not `.playing`: the second tap of a double tap that
+            // landed after the game completed, or a paused game) changed
+            // nothing, so it plays no cue and begins no sweep.
+            if let outcome {
+                let units = SudokuUnit.newlyCompleted(
+                    touching: coord, from: outcome.boardBefore, to: outcome.boardAfter
+                )
                 beginUnitSweepFeedback(at: coord, units: units)
-                fireAudio(at: coord, after: after, completedGame: completedGame, newlyCompletedUnits: units)
+                fireAudio(
+                    at: coord, after: outcome.boardAfter,
+                    completedGame: outcome.completedGame, newlyCompletedUnits: units
+                )
                 // #610 fix *3: clear the save's inProgress status so the hub stops
                 // offering a resume for a completed game.
-                await markCompletedIfNeeded(completedGame: completedGame)
+                await markCompletedIfNeeded(completedGame: outcome.completedGame)
             }
         } else {
             // Preview / test path: poke the mirror without crossing actor.

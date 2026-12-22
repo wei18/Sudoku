@@ -289,27 +289,28 @@ public final class MinesweeperGameViewModel {
         // would touch `session` must no-op when seeded; `refresh()` already
         // does (see its doc), this one didn't.
         guard !isSeeded else { return }
-        // #330 P2: snapshot the prior status + revealed-count so we can classify
-        // the outcome of this reveal into the right audio event.
-        let previousStatus = snapshot.status
-        let revealedBefore = revealedCount(in: snapshot)
-        // The wave's "before" cells are read synchronously at the moment the new
-        // snapshot is assigned, not before the await: two reveals interleaved
-        // across it then each compare against the state the other left.
-        var cellsBefore = snapshot.cells
+        // #1018 / #1123: "before" is read synchronously at the moment the new
+        // snapshot is assigned, not before the await. Two reveals interleaved
+        // across it then each compare against the state the other left, so the
+        // audio cue (#330 P2), the wave and the live-win flag below describe
+        // only what THIS reveal changed. A reveal on a terminal board returns
+        // the board unchanged, so it is silent and not a live transition.
+        let before: MinesweeperSessionSnapshot
         do {
             let updated = try await session.reveal(row: row, col: col)
-            cellsBefore = snapshot.cells
+            before = snapshot
             snapshot = updated
         } catch {
             // MVP: out-of-bounds shouldn't happen from a well-formed grid view.
             // Swallow — the ViewModel state stays consistent with the last
-            // successful snapshot. #178: surface the invariant violation in
+            // successful snapshot, and nothing changed, so no cue or terminal
+            // chain runs. #178: surface the invariant violation in
             // test / #Preview (non-fatal in release).
             reportIssue("reveal out-of-bounds from well-formed grid: \(error)")
+            return
         }
-        fireRevealAudio(previousStatus: previousStatus, revealedBefore: revealedBefore)
-        beginRevealWaveFeedback(row: row, col: col, before: cellsBefore)
+        fireRevealAudio(from: before, to: snapshot)
+        beginRevealWaveFeedback(row: row, col: col, from: before, to: snapshot)
         // Post-flip chain, in the original order: #291 GC submit-on-win →
         // #700 achievement evaluation (LIVE-transition-gated: a no-op reveal
         // on a restored already-won board must not re-inflate the
@@ -326,7 +327,7 @@ public final class MinesweeperGameViewModel {
         // whose handle is published synchronously; awaiting `task.value`
         // keeps `reveal()`'s completion point and ordering unchanged.
         if snapshot.status == .won || snapshot.status == .lost {
-            let isLiveWinTransition = previousStatus != .won
+            let isLiveWinTransition = before.status != .won
             let task = Task {
                 await self.submitWinIfWon()
                 if isLiveWinTransition {
@@ -340,7 +341,7 @@ public final class MinesweeperGameViewModel {
             // Non-terminal reveal: both are status-guarded no-ops here, but
             // keep the calls (original shape) so the guard stays theirs.
             await submitWinIfWon()
-            if previousStatus != .won {
+            if before.status != .won {
                 await evaluateAchievementsIfWon()
             }
         }
