@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 #MISE description="#1054 R1 phase 1 glass probe: capture a background, off-screen macOS app window with ScreenCaptureKit and compare it with the owner's manual reference screenshots. Never prompts for consent and never orders a window front. Output: build/mac-glass-probe/."
-#USAGE arg "<mode>" help="prepare: build the capture bundle + Debug Mac apps (no consent needed). reference: owner at the keyboard takes the two reference screenshots. capture: consent check, background capture, comparison." {
-#USAGE   choices "prepare" "reference" "capture"
+#USAGE arg "<mode>" help="prepare | window-check | reference | capture (see the header for the order)" {
+#USAGE   choices "prepare" "window-check" "reference" "capture"
 #USAGE }
 #USAGE flag "--app <app>" help="Which app(s)" default="all" {
 #USAGE   choices "sudoku" "minesweeper" "all"
@@ -9,10 +9,16 @@
 #
 # Run the modes in this order; the owner procedure is in the #1054 phase 1 PR.
 #
-#   prepare    builds build/mac-glass-probe/GlassProbeCapture.app (the only
-#              binary that should ever get Screen Recording) and the Debug Mac
-#              apps. Re-running it re-signs the bundle: with an ad-hoc signature
-#              that voids an existing Screen Recording grant.
+#   prepare       builds build/mac-glass-probe/GlassProbeCapture.app (the only
+#                 binary that should ever get Screen Recording) and the Debug
+#                 Mac apps, both signed with a valid Apple Development identity.
+#                 Without one (#1137) it stops: an unsigned or entitlement-free
+#                 Debug app dies at launch in CloudKit, and an ad-hoc bundle's
+#                 Screen Recording grant would not survive the next rebuild.
+#   window-check  needs no consent. Opens each app in the background with the
+#                 off-screen capture mode and checks, from the window list, that
+#                 its window is off every screen and that the frontmost app did
+#                 not change. Run it before anything else touches the grant.
 #   reference  owner at the keyboard. Per app, two window screenshots of the
 #              `onscreen` capture mode (same size as the probe): first with the
 #              window in the background (never clicked; the same state the
@@ -39,6 +45,7 @@ DERIVED="$REPO_ROOT/DerivedData"
 P3_PROFILE="/System/Library/ColorSync/Profiles/Display P3.icc"
 LAUNCH_TIMEOUT=60
 SETTLE_SECONDS=5
+SIGN_IDENTITY="${GLASS_PROBE_SIGN_IDENTITY:-Apple Development}"
 MAX_LOAD="$(( $(sysctl -n hw.ncpu) * 2 ))"
 
 if [ "$APP" = "all" ]; then APPS="sudoku minesweeper"; else APPS="$APP"; fi
@@ -69,7 +76,8 @@ launch_app() {
     done
   done
   if [ -z "$pid" ]; then
-    echo "error: $app did not start within ${LAUNCH_TIMEOUT}s" >&2
+    echo "error: $app was not running within ${LAUNCH_TIMEOUT}s (or exited at once: see" >&2
+    echo "       ~/Library/Logs/DiagnosticReports/$(app_scheme_for "$app")-*.ips; an unentitled build dies in CloudKit)" >&2
     return 4
   fi
   APP_PID="$pid"
@@ -103,25 +111,32 @@ build_capture_bundle() {
 </dict>
 </plist>
 PLIST
-  # Ad-hoc on purpose: this machine has no valid signing identity (#1137), and
-  # an ad-hoc grant dies with the next rebuild instead of outliving phase 1.
-  echo "==> codesign (ad-hoc) $BUNDLE"
-  codesign --force --sign - --identifier "$BUNDLE_ID" "$BUNDLE"
+  # A stable identity keeps the Screen Recording grant across rebuilds. The
+  # bundle-ID allowlist in the tool limits what that grant can capture.
+  echo "==> codesign ($SIGN_IDENTITY) $BUNDLE"
+  codesign --force --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID" "$BUNDLE"
   codesign --verify --strict "$BUNDLE"
 }
 
-# Debug Mac build, signed ad-hoc with the entitlements stripped: this machine
-# has no valid signing certificate (#1137). The capture mode keeps the app off
-# CloudKit and Game Center, which need those entitlements.
+require_signing_identity() {
+  if ! security find-identity -v -p codesigning | grep -q "$SIGN_IDENTITY"; then
+    echo "error: no valid code-signing identity matching \"$SIGN_IDENTITY\" (see #1137)." >&2
+    echo "       Renew the Apple Development certificate in Xcode > Settings > Accounts, then re-run prepare." >&2
+    exit 1
+  fi
+}
+
+# Debug Mac build with normal automatic signing. Entitlements must stay: an
+# ad-hoc build without them dies within a second at launch, in
+# `LivePrivateCKGateway.init` via `LivePersistence.bootstrap()` (measured on
+# #1054 phase 1, the unentitled-runner trap).
 build_debug_app() {
   local scheme; scheme="$(app_scheme_for "$1")"
   check_disk_gate 15 "build $scheme"
   check_load_gate "$MAX_LOAD" 900 "build $scheme"
   echo "==> xcodebuild $scheme Debug (macOS)"
   xcodebuild -workspace Game.xcworkspace -scheme "$scheme" -configuration Debug \
-    -destination 'platform=macOS' -derivedDataPath "$DERIVED" \
-    CODE_SIGN_IDENTITY=- CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM= \
-    PROVISIONING_PROFILE_SPECIFIER= CODE_SIGN_ENTITLEMENTS= \
+    -destination 'platform=macOS' -derivedDataPath "$DERIVED" -allowProvisioningUpdates \
     build >"$OUT_ROOT/build-$1.log" 2>&1 || {
       echo "error: build failed for $scheme; see $OUT_ROOT/build-$1.log" >&2
       tail -20 "$OUT_ROOT/build-$1.log" >&2
@@ -168,6 +183,7 @@ mkdir -p "$OUT_ROOT"
 
 case "$MODE" in
 prepare)
+  require_signing_identity
   echo "==> tuist generate"
   mise run tuist:generate >/dev/null
   build_capture_bundle
@@ -184,7 +200,58 @@ for app in $APPS; do
   fi
 done
 
+# Prints the app's on-screen windows and the frontmost app, from the window
+# list; window bounds need no Screen Recording consent.
+window_report() {
+  osascript -l JavaScript - "$1" <<'JXA'
+ObjC.import('CoreGraphics'); ObjC.import('AppKit');
+function run(argv) {
+  const pid = parseInt(argv[0], 10);
+  const all = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionAll, 0)));
+  const front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+  const lines = ['frontmost=' + front.bundleIdentifier.js];
+  all.filter(w => w.kCGWindowOwnerPID === pid && w.kCGWindowLayer === 0).forEach(w => {
+    const b = w.kCGWindowBounds;
+    lines.push('window ' + w.kCGWindowNumber + ' onscreen=' + (w.kCGWindowIsOnscreen ? 1 : 0)
+      + ' bounds=' + b.X + ',' + b.Y + ' ' + b.Width + 'x' + b.Height);
+  });
+  return lines.join('\n');
+}
+JXA
+}
+
+frontmost_bundle() {
+  osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.frontmostApplication.bundleIdentifier.js'
+}
+
 case "$MODE" in
+window-check)
+  failed=0
+  for app in $APPS; do
+    before="$(frontmost_bundle)"
+    echo "==> $app: open in the background, window off screen (frontmost before: $before)"
+    # shellcheck disable=SC2046
+    launch_app "$app" -g "$(app_path_for "$app")" --args $(launch_args_for "$app") -uitest-mac-capture-window offscreen
+    sleep "$SETTLE_SECONDS"
+    if ! kill -0 "$APP_PID" 2>/dev/null; then
+      echo "error: $app exited during launch; see ~/Library/Logs/DiagnosticReports/" >&2
+      exit 4
+    fi
+    report="$(window_report "$APP_PID")"
+    quit_app
+    echo "$report" | sed 's/^/    /'
+    if ! echo "$report" | grep -q "^window "; then
+      echo "error: $app has no normal-layer window" >&2; failed=1
+    elif echo "$report" | grep -q "onscreen=1"; then
+      echo "error: a $app window is on screen; the off-screen placement failed" >&2; failed=1
+    fi
+    if [ "$(echo "$report" | sed -n 's/^frontmost=//p')" != "$before" ]; then
+      echo "error: the frontmost app changed while $app launched" >&2; failed=1
+    fi
+  done
+  [ "$failed" -eq 0 ] && echo "==> window-check passed: off screen, frontmost app unchanged"
+  exit "$failed"
+  ;;
 reference)
   for app in $APPS; do
     mkdir -p "$OUT_ROOT/reference"
