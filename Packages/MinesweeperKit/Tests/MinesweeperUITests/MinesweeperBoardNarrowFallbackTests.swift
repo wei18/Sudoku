@@ -48,7 +48,9 @@ struct MinesweeperBoardNarrowFallbackTests {
             of: board(sizeClass: sizeClass, container: container),
             size: CGSize(width: width, height: height)
         )
-        return try #require(cell, "the board published no cell side")
+        let settled = try #require(cell, "the published cell side never settled")
+        try #require(settled > 0, "the board published no cell side")
+        return settled
     }
 
     /// The cell the ladder picks for a height-bound viewport of `viewportHeight`.
@@ -101,6 +103,13 @@ struct MinesweeperBoardNarrowFallbackTests {
         // offered, not the content, so it cannot feed back on itself.
         // `cellSide` requires the published value to settle.
         _ = try cellSide(width: 300, height: 390)
+    }
+
+    @Test("the board screen keeps main's 348 pt minimum width, so a content-sized window cannot shrink further")
+    func minimumWidthUnchanged() {
+        let controller = NSHostingController(rootView: board(sizeClass: .regular, container: .cappedDetailPane))
+        let fitting = controller.sizeThatFits(in: CGSize(width: 1, height: 700))
+        #expect(fitting.width == 348, "fitting width \(fitting.width)")
     }
 
     // MARK: - Baseline

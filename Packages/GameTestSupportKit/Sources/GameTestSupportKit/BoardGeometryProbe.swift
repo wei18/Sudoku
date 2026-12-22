@@ -18,8 +18,8 @@ public import SwiftUI
 ///
 /// The view is never put in a window, so nothing is ordered front.
 ///
-/// - Returns: `nil` when nothing in `view` published a value other than the
-///   key's default, or when the value never settled.
+/// - Returns: the settled value, which is the key's default when nothing
+///   published one; `nil` when the value never repeated (it kept changing).
 @MainActor
 public func renderedPreference<Key: PreferenceKey>(
     _ key: Key.Type,
@@ -35,26 +35,26 @@ public func renderedPreference<Key: PreferenceKey>(
     host.sizingOptions = []
     host.frame = CGRect(origin: .zero, size: size)
     var previous: Key.Value?
-    for _ in 0..<maxSettleRounds {
+    // At least two rounds before a repeat counts, so a value from before the
+    // view's own state change cannot pass as settled.
+    for round in 0..<maxSettleRounds {
         settleRound(host)
-        if let current = box.value, current == previous {
-            return current == Key.defaultValue ? nil : current
-        }
-        previous = box.value
+        let current = box.value ?? Key.defaultValue
+        if round >= 1, current == previous { return current }
+        previous = current
     }
     return nil
 }
 
-/// Lets a hosted view's geometry-driven state settle before a snapshot: lays
-/// it out and turns the run loop until a layout pass changes nothing. A view
-/// that measures itself (`onGeometryChange`) and switches layout needs one
-/// round to report and one to lay out with the result.
+/// Lays a hosted view out for two rounds, turning the run loop in between,
+/// before a snapshot. A view that measures itself (`onGeometryChange`) and
+/// switches layout needs one round to report and one to lay out with the
+/// result. This is a fixed count, not a settle check: pair a snapshot with a
+/// `renderedPreference` test, which does wait for a stable value.
 @MainActor
 public func settleLayout(_ view: NSView) {
-    // At least two rounds: report, then lay out with what was reported.
-    for round in 0..<maxSettleRounds {
+    for _ in 0..<2 {
         settleRound(view)
-        if round >= 1, !view.needsLayout { return }
     }
 }
 

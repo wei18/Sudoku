@@ -487,7 +487,7 @@ public struct MinesweeperBoardView: View {
             }
         }
         // #1121: last, so the measured size is the whole board screen and the
-        // size-class override reaches the completion overlay above.
+        // size-class override covers the whole in-place subtree.
         .boardScreenLayout($sizeClass)
     }
 

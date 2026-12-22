@@ -139,24 +139,46 @@ public struct BoardLayoutSizeClass: DynamicProperty {
 
 public extension View {
     /// Measures the board screen for the narrow Mac fallback and hands the
-    /// resulting size class to everything inside, so children that read
-    /// `\.horizontalSizeClass` themselves (the completion overlay) agree with
-    /// the layout. Attach at the end of the board view's `body`.
+    /// resulting size class to the board's in-place subtree, so children that
+    /// read `\.horizontalSizeClass` themselves agree with the layout. Overlays
+    /// the shell hoists out of the board (`BoardModalOverlayCoordinator`) do
+    /// not see it. Attach at the end of the board view's `body`.
     func boardScreenLayout(_ layout: BoardLayoutSizeClass) -> some View {
         let chrome = layout.chrome
         let spacing = layout.spacing
-        return self
-            // Measure the space offered, never the content: with both bounds
-            // given, this frame takes exactly the proposal, so the measured
-            // size cannot depend on which layout is showing (a layout wider
-            // than a tiny window would otherwise feed its own width back in
-            // and could flip the decision back and forth).
-            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
-            .onGeometryChange(for: Bool.self) { proxy in
-                RegularBoardContainer.narrowPrefersCompact(size: proxy.size, chrome: chrome, spacing: spacing)
-            } action: { value in
-                layout.record(narrowPrefersCompact: value)
-            }
-            .environment(\.horizontalSizeClass, layout.wrappedValue)
+        return OfferedSizeLayout {
+            self.environment(\.horizontalSizeClass, layout.wrappedValue)
+            Color.clear
+                .allowsHitTesting(false)
+                .accessibilityHidden(true)
+                .onGeometryChange(for: Bool.self) { proxy in
+                    RegularBoardContainer.narrowPrefersCompact(size: proxy.size, chrome: chrome, spacing: spacing)
+                } action: { value in
+                    layout.record(narrowPrefersCompact: value)
+                }
+        }
+    }
+}
+
+/// Lays out its first subview exactly as if it stood alone, so the board
+/// screen keeps its own size and minimum size (a window whose minimum follows
+/// its content still cannot shrink past the board). The second subview, a
+/// clear probe, is given the space offered to the board screen rather than
+/// the board's own size. Measuring the offer, never the content, means the
+/// measurement cannot depend on which layout is showing: a layout wider than
+/// a tiny window would otherwise feed its own width back in and could flip
+/// the decision back and forth.
+private struct OfferedSizeLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first?.sizeThatFits(proposal) ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let content = subviews.first else { return }
+        content.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+        let offered = proposal.replacingUnspecifiedDimensions(by: bounds.size)
+        for probe in subviews.dropFirst() {
+            probe.place(at: bounds.origin, proposal: ProposedViewSize(offered))
+        }
     }
 }

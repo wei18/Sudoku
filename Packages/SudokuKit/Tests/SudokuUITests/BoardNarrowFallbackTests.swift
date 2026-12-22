@@ -62,7 +62,9 @@ struct BoardNarrowFallbackTests {
             of: try board(sizeClass: sizeClass, container: container),
             size: CGSize(width: width, height: height)
         )
-        return try #require(cell, "the board published no cell side") * 9
+        let settled = try #require(cell, "the published cell side never settled")
+        try #require(settled > 0, "the board published no cell side")
+        return settled * 9
     }
 
     // MARK: - Chrome constants (measured platform facts)
@@ -115,6 +117,13 @@ struct BoardNarrowFallbackTests {
         // offered, not the content, so it cannot feed back on itself.
         // `boardSide` requires the published value to settle.
         _ = try boardSide(width: 300, height: 390)
+    }
+
+    @Test("the board screen keeps main's 305 pt minimum width, so a content-sized window cannot shrink further")
+    func minimumWidthUnchanged() throws {
+        let controller = NSHostingController(rootView: try board(sizeClass: .regular))
+        let fitting = controller.sizeThatFits(in: CGSize(width: 1, height: 700))
+        #expect(fitting.width == 305, "fitting width \(fitting.width)")
     }
 
     // MARK: - Baseline
