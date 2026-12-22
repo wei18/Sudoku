@@ -187,6 +187,15 @@ public enum UITestLaunchArg {
     /// app) so both `uitestRoute(for:)` resolvers compare against the same
     /// string. Absent from Release builds via the `#if DEBUG` guard.
     public static let showcaseBoardRouteKey = "board:showcase"
+
+    /// #1054 R1 phase 1: macOS capture-window mode for the ScreenCaptureKit
+    /// glass probe (`mise run probe:mac_glass`). Takes the NEXT argument:
+    /// `offscreen` (fixed content size, window moved off every screen, active
+    /// appearance forced) or `onscreen` (same size and appearance, left on
+    /// screen for the owner's manual reference screenshot). Parsed and applied
+    /// by `UITestMacCaptureWindow`; a no-op on iOS. Absent from Release builds
+    /// via the `#if DEBUG` guard.
+    public static let macCaptureWindow = "-uitest-mac-capture-window"
 }
 
 #endif
