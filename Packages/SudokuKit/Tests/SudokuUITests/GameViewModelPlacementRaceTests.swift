@@ -240,13 +240,13 @@ struct GameViewModelPlacementRaceTests {
         await viewModel.cellFeedback.waitForPendingExpiries()
     }
 
-    // MARK: Rejected placement — the kept-on-purpose cue
+    // MARK: Rejected placement — silent (#1124)
 
-    /// A placement the session rejects (the game is already `.completed`) still
-    /// plays `sudokuPlace`. This pins the behaviour kept on purpose; the oddity
-    /// itself is tracked in #1124.
-    @Test("rejected placement after completion keeps one place sound and no win, section-cleared or sweep")
-    func rejectedPlacementKeepsPlaceCue() async throws {
+    /// A placement the session rejects (the game is already `.completed`)
+    /// changed nothing, so it plays no sound and begins no sweep. Before #1124
+    /// it played `sudokuPlace`.
+    @Test("rejected placement after completion plays no sound and begins no sweep")
+    func rejectedPlacementIsSilent() async throws {
         let gate = makePlacementRaceGate()
         let (viewModel, sound) = try await makeViewModel(blanks: [coord(0, 0)], gate: gate)
         viewModel.select(row: 0, column: 0)
@@ -258,7 +258,7 @@ struct GameViewModelPlacementRaceTests {
         await viewModel.placeDigit(solution(0, 0), at: coord(0, 0))
 
         let added = Array(sound.playedEvents.dropFirst(soundsBefore))
-        #expect(added == [.sudokuPlace], "\(added)")
+        #expect(added.isEmpty, "\(added)")
         #expect(viewModel.cellFeedback.activeEvents.count == eventsBefore, "no sweep begun by the rejected placement")
 
         await gate.release()
