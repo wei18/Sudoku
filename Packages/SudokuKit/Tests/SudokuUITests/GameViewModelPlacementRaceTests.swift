@@ -292,4 +292,47 @@ struct GameViewModelPlacementRaceTests {
         await gate.release()
         await viewModel.cellFeedback.waitForPendingExpiries()
     }
+
+    // MARK: Rejected placement through the UI (#1124)
+
+    /// Digit-first double tap on the last empty cell. The second tap reads the
+    /// mirror before the first placement has resynced, still sees the cell
+    /// empty, and asks the session to place again; the session has completed
+    /// the game and rejects it. The rejected tap must add no sound.
+    @Test("digit-first: a double tap on the last cell plays win only, no place sound for the rejected tap")
+    func digitFirstDoubleTapOnLastCellPlaysWinOnly() async throws {
+        let gate = makePlacementRaceGate()
+        let (viewModel, sound) = try await makeViewModel(blanks: [coord(0, 0)], gate: gate)
+        viewModel.armDigit(solution(0, 0))
+
+        let tapOne = Task { await viewModel.tapCell(row: 0, column: 0) }
+        let tapTwo = Task { await viewModel.tapCell(row: 0, column: 0) }
+        await tapOne.value
+        await tapTwo.value
+
+        #expect(viewModel.status == .completed)
+        #expect(sound.playedEvents == [.sudokuWin], "\(sound.playedEvents)")
+
+        await gate.release()
+        await viewModel.cellFeedback.waitForPendingExpiries()
+    }
+
+    /// Cell-first double press of the digit-pad key on the last empty cell.
+    @Test("cell-first: a double press of the digit key on the last cell plays win only")
+    func cellFirstDoublePressOnLastCellPlaysWinOnly() async throws {
+        let gate = makePlacementRaceGate()
+        let (viewModel, sound) = try await makeViewModel(blanks: [coord(0, 0)], gate: gate)
+        viewModel.select(row: 0, column: 0)
+
+        let pressOne = Task { await viewModel.keypadDigit(solution(0, 0)) }
+        let pressTwo = Task { await viewModel.keypadDigit(solution(0, 0)) }
+        await pressOne.value
+        await pressTwo.value
+
+        #expect(viewModel.status == .completed)
+        #expect(sound.playedEvents == [.sudokuWin], "\(sound.playedEvents)")
+
+        await gate.release()
+        await viewModel.cellFeedback.waitForPendingExpiries()
+    }
 }
