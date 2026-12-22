@@ -46,7 +46,11 @@ public struct BoardView: View {
     // Daily solve; see BoardView+Completion.kickOffDailyProgressFetch.
     let fetchStreakAdvance: (@MainActor () async -> CompletionStreakAdvance?)?
     @Environment(\.theme) var theme
-    @Environment(\.horizontalSizeClass) var sizeClass
+    /// The size class this board screen lays out with. A narrow Mac window
+    /// gets `.compact` when that gives the bigger board (#1121, shared
+    /// `BoardLayoutSizeClass`), so the layout, the digit pad and the pause
+    /// button all switch together.
+    @BoardLayoutSizeClass(chrome: BoardView.screenChrome) var sizeClass
     // #1105: which regular-width host (iPad vs Mac) `macLayout` is rendering
     // into — read by BoardView+Layout.swift, so `internal` like `sizeClass`.
     @Environment(\.regularBoardContainer) var regularBoardContainer
@@ -161,6 +165,12 @@ public struct BoardView: View {
         .focusable()
         .focused($keyboardFocus)
         .onAppear { keyboardFocus = true }
+        // #1121: a narrow-Mac layout switch can remove a focused rail button;
+        // take keyboard focus back so the board keys keep working, unless a
+        // pause or leave card is up and owns the keyboard.
+        .onChange(of: sizeClass) {
+            if modalOverlayPresentation == nil { keyboardFocus = true }
+        }
         .onKeyPress(phases: .down, action: handleKeyPress)
         // #790 fix 2: arming/disarming a digit silently changes what an empty
         // cell's tap does (select → place), but the only prior signal was the
@@ -228,6 +238,9 @@ public struct BoardView: View {
                 break
             }
         }
+        // #1121: last, so the measured size is the whole board screen and the
+        // size-class override covers the whole in-place subtree.
+        .boardScreenLayout($sizeClass)
     }
 
     // #823: `elapsedLabel` + `armedAnnouncementMessage` moved to
