@@ -11,7 +11,7 @@
 // why the board keeps its size when the cluster unmounts.
 
 internal import GameAppKit
-import GameShellUI
+@_spi(BoardGeometry) import GameShellUI
 import MonetizationUI
 import SudokuEngine
 import SwiftUI
@@ -97,6 +97,26 @@ extension BoardView {
 
     nonisolated private static let macOuterMaxWidth: CGFloat = 960
     nonisolated private static let macBoardMaxSide: CGFloat = 640
+
+    /// #1121: the space each layout spends outside the board, for the shared
+    /// narrow Mac fallback (`RegularBoardContainer.layoutSizeClass`).
+    /// Measured platform facts, not derived: SwiftPM render on macOS 27.0,
+    /// 2026-12-22, with an in-progress Easy board.
+    /// - compact 368: header, the G4 control cluster (260 pt tall with macOS
+    ///   button metrics) and the spacing between them. Host height minus the
+    ///   board side gave 368 at both 700 and 500 pt tall.
+    /// - regular 88: header and screen margins above and below the
+    ///   side-by-side row. Measured 88 at 500 pt tall and 92 at 700 pt; the
+    ///   smaller value is used because it can only overestimate the
+    ///   side-by-side board, which keeps today's layout.
+    /// - rail 217: the rail stops narrowing when the 3×3 digit grid reaches
+    ///   its minimum, 3 × (57 pt label + ~5 pt glass chrome per side) + 2 × 8.
+    /// Pinned by `BoardNarrowFallbackTests`; re-measure if it fails.
+    nonisolated static let screenChrome = BoardScreenChrome(
+        compactHeight: 368,
+        regularHeight: 88,
+        regularRailMinimumWidth: 217
+    )
 
     // #1105: capped (Mac) keeps the locked 960pt outer column; fillsColumn
     // (iPad) removes the cap so the column takes the full width the parent
@@ -235,6 +255,8 @@ extension BoardView {
                     }
                 }
                 .frame(width: side, height: side)
+                // #1121: tests pin the narrow Mac fallback's chrome against this.
+                .preference(key: BoardCellSidePreferenceKey.self, value: cellSide)
                 // #1018: unit sweep above the grid. Its body is a `ZStack`
                 // around a `ForEach` that is empty while no event is active,
                 // so it adds no pixels then.

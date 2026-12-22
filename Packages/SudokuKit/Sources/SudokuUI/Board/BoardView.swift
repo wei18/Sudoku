@@ -46,7 +46,19 @@ public struct BoardView: View {
     // Daily solve; see BoardView+Completion.kickOffDailyProgressFetch.
     let fetchStreakAdvance: (@MainActor () async -> CompletionStreakAdvance?)?
     @Environment(\.theme) var theme
-    @Environment(\.horizontalSizeClass) var sizeClass
+    @Environment(\.horizontalSizeClass) private var environmentSizeClass
+    // #1121: the board screen's own size, read by the narrow Mac fallback
+    // below. `nil` until the first layout pass reports it.
+    @State private var boardScreenSize: CGSize?
+    /// The size class this board screen lays out with. A narrow Mac window
+    /// gets `.compact` when that gives the bigger board (#1121,
+    /// `RegularBoardContainer.layoutSizeClass`), so the layout, the digit pad
+    /// and the pause button all switch together.
+    var sizeClass: UserInterfaceSizeClass? {
+        regularBoardContainer.layoutSizeClass(
+            for: environmentSizeClass, size: boardScreenSize, chrome: Self.screenChrome, spacing: theme.spacing
+        )
+    }
     // #1105: which regular-width host (iPad vs Mac) `macLayout` is rendering
     // into — read by BoardView+Layout.swift, so `internal` like `sizeClass`.
     @Environment(\.regularBoardContainer) var regularBoardContainer
@@ -116,6 +128,11 @@ public struct BoardView: View {
         // puts the board edge-to-edge, and a padding here would inset it by
         // definition. Each layout owns its own margins instead.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: CGSize.self) { proxy in
+            proxy.size
+        } action: { size in
+            boardScreenSize = size
+        }
         .background(theme.surface.background.resolved)
         // #610: full-cover Completion overlay (MS #292/#518 mirror).
         // fix *2: pass dismiss so Close returns the user to the hub.

@@ -25,7 +25,7 @@ public import GameAudio
 public import GameCenterClient
 // #1023 Phase B: `public` — `fetchStreakAdvance`'s public init param exposes
 // GameShellUI's `CompletionStreakAdvance` in this view's public API.
-public import GameShellUI
+@_spi(BoardGeometry) public import GameShellUI
 public import MinesweeperEngine
 import MonetizationUI
 internal import MinesweeperGameState
@@ -47,11 +47,23 @@ public struct MinesweeperBoardView: View {
     // mirroring Sudoku's BoardView.macLayout; iPhone (compact) keeps the
     // vertical stack. swiftui-interaction-footguns: read `horizontalSizeClass`,
     // which is `.regular` on Mac, not a hardcoded `#if os(macOS)`.
-    @Environment(\.horizontalSizeClass) private var sizeClass
+    @Environment(\.horizontalSizeClass) private var environmentSizeClass
     // #1101: which sizing rule `macLayout` applies to the board viewport on a
     // regular-width host — iPad fills the column, Mac stays capped to the
     // 900/600 detail-pane rule. Platform-defaulted; tests override it.
     @Environment(\.regularBoardContainer) private var regularBoardContainer
+    // #1121: the board screen's own size, read by the narrow Mac fallback.
+    // `nil` until the first layout pass reports it.
+    @State private var boardScreenSize: CGSize?
+    /// The size class this board screen lays out with. A narrow Mac window
+    /// gets `.compact` when that gives the bigger board (#1121,
+    /// `RegularBoardContainer.layoutSizeClass`, shared with Sudoku's
+    /// `BoardView`), so the layout and the pause toggle switch together.
+    private var sizeClass: UserInterfaceSizeClass? {
+        regularBoardContainer.layoutSizeClass(
+            for: environmentSizeClass, size: boardScreenSize, chrome: Self.screenChrome, spacing: theme.spacing
+        )
+    }
     // #1018 (design.md §6 M13): the reveal wave's plan (Reduce Motion form +
     // timing), resolved once by GameShellUI's `cellFeedbackMotionPlan`; each
     // cell gets its own input from it, mirroring SudokuUI's `BoardView`.
@@ -322,6 +334,11 @@ public struct MinesweeperBoardView: View {
         // which sit vertically centered), so this frame is layout-neutral for the
         // playing state: the board keeps its 16pt padding and centered position.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .onGeometryChange(for: CGSize.self) { proxy in
+            proxy.size
+        } action: { size in
+            boardScreenSize = size
+        }
         // #292: the post-game Completion surface replaces the old inline
         // `terminalOverlay` (plain Text on material). It covers the whole board
         // on win/lose with the result hero + leaderboard slice + CTAs. Mounted
@@ -598,6 +615,22 @@ public struct MinesweeperBoardView: View {
 
     private static let macOuterMaxWidth: CGFloat = 900
     private static let macBoardMaxSide: CGFloat = 600
+
+    /// #1121: the height each layout spends outside the board viewport, for
+    /// the shared narrow Mac fallback (`RegularBoardContainer.layoutSizeClass`).
+    /// Measured platform facts, not derived: SwiftPM render of a Beginner
+    /// board on macOS 27.0, 2026-12-22, board viewport height subtracted from
+    /// the host height at 700 and 500 pt tall (both gave the same number).
+    /// - compact 152: status bar, mode toggle and screen margins.
+    /// - regular 32: the side-by-side layout's top and bottom screen margins
+    ///   (the status bar sits in the rail).
+    /// The rail is a fixed `BoardControlRail.width`, so it never narrows.
+    /// Pinned by `MinesweeperBoardNarrowFallbackTests`; re-measure if it fails.
+    nonisolated static let screenChrome = BoardScreenChrome(
+        compactHeight: 152,
+        regularHeight: 32,
+        regularRailMinimumWidth: BoardControlRail.width
+    )
 
     // #1101: capped (Mac) keeps the locked 900pt outer column; fillsColumn
     // (iPad) removes the cap so the column takes the full width the parent
@@ -1129,6 +1162,8 @@ public struct MinesweeperBoardView: View {
                 }
             }
         }
+        // #1121: tests pin the narrow Mac fallback's chrome against this.
+        .preference(key: BoardCellSidePreferenceKey.self, value: cellSide)
     }
 
     // MARK: - Completion overlay (#292)
