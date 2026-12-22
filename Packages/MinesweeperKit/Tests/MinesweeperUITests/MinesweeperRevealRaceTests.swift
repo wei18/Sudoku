@@ -22,8 +22,10 @@ import Testing
 private struct PocketBoard {
     static let mines: Set<Int> = {
         let columns = Difficulty.beginner.columns
-        let cells = [(0, 1), (1, 0), (1, 1), (0, 7), (1, 7), (1, 8), (7, 0), (7, 1), (8, 1), (8, 8)]
-        return Set(cells.map { $0.0 * columns + $0.1 })
+        let cells: [(row: Int, col: Int)] = [
+            (0, 1), (1, 0), (1, 1), (0, 7), (1, 7), (1, 8), (7, 0), (7, 1), (8, 1), (8, 8),
+        ]
+        return Set(cells.map { $0.row * columns + $0.col })
     }()
 
     let viewModel: MinesweeperGameViewModel
@@ -53,10 +55,10 @@ private struct PocketBoard {
     }
 
     /// Two reveals whose tasks both start before either is awaited.
-    func interleaved(_ first: (Int, Int), _ second: (Int, Int)) async {
+    func interleaved(_ first: (row: Int, col: Int), _ second: (row: Int, col: Int)) async {
         let viewModel = viewModel
-        let taskA = Task { await viewModel.reveal(row: first.0, col: first.1) }
-        let taskB = Task { await viewModel.reveal(row: second.0, col: second.1) }
+        let taskA = Task { await viewModel.reveal(row: first.row, col: first.col) }
+        let taskB = Task { await viewModel.reveal(row: second.row, col: second.col) }
         await taskA.value
         await taskB.value
     }

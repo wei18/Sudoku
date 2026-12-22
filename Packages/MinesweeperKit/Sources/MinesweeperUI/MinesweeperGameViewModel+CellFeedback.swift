@@ -13,6 +13,7 @@
 
 import GameShellUI
 import MinesweeperEngine
+import MinesweeperGameState
 
 /// A flood reveal: the tapped origin and, for every cell this reveal newly
 /// revealed, its ring (Chebyshev distance from the origin).
@@ -34,13 +35,18 @@ struct MinesweeperRevealEvent: Sendable, Equatable {
 
 extension MinesweeperGameViewModel {
     /// Begin one reveal-wave event if the reveal at (`row`, `col`) newly
-    /// revealed more than one cell and did not lose the game. `before` is the
-    /// cell array from before the reveal. Write-only: the expiry task is held by
-    /// `cellFeedback` itself (`pendingExpiries`) and is never awaited here.
-    func beginRevealWaveFeedback(row: Int, col: Int, before: [Cell]) {
-        let after = snapshot.cells
-        guard snapshot.status != .lost, before.count == after.count else { return }
-        let columns = snapshot.columns
+    /// revealed more than one cell and did not lose the game, judged only from
+    /// the `before` / `after` pair of that reveal (#1123). Write-only: the
+    /// expiry task is held by `cellFeedback` itself (`pendingExpiries`) and is
+    /// never awaited here.
+    func beginRevealWaveFeedback(
+        row: Int, col: Int,
+        from beforeSnapshot: MinesweeperSessionSnapshot, to afterSnapshot: MinesweeperSessionSnapshot
+    ) {
+        let before = beforeSnapshot.cells
+        let after = afterSnapshot.cells
+        guard afterSnapshot.status != .lost, before.count == after.count else { return }
+        let columns = afterSnapshot.columns
         var rings: [Int: Int] = [:]
         var maxRing = 0
         for index in after.indices where before[index].state != .revealed && after[index].state == .revealed {

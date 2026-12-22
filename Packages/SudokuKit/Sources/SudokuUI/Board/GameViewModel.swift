@@ -307,9 +307,10 @@ public final class GameViewModel {
             }
             await resyncFromSession()
 
-            // #1124: a placement the session rejected (outcome nil, e.g. the
-            // second tap of a double tap that landed after the game completed)
-            // changed nothing, so it plays no cue and begins no sweep.
+            // #1124: a placement the session rejected (outcome nil: the game is
+            // not `.playing`, e.g. the second tap of a double tap that landed
+            // after the game completed, or a paused game) changed nothing, so
+            // it plays no cue and begins no sweep.
             if let outcome {
                 let units = SudokuUnit.newlyCompleted(
                     touching: coord, from: outcome.boardBefore, to: outcome.boardAfter

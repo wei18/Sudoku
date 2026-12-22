@@ -301,16 +301,16 @@ public final class MinesweeperGameViewModel {
             before = snapshot
             snapshot = updated
         } catch {
-            before = snapshot
             // MVP: out-of-bounds shouldn't happen from a well-formed grid view.
             // Swallow — the ViewModel state stays consistent with the last
-            // successful snapshot. #178: surface the invariant violation in
+            // successful snapshot, and nothing changed, so no cue or terminal
+            // chain runs. #178: surface the invariant violation in
             // test / #Preview (non-fatal in release).
             reportIssue("reveal out-of-bounds from well-formed grid: \(error)")
+            return
         }
-        let previousStatus = before.status
-        fireRevealAudio(previousStatus: previousStatus, revealedBefore: revealedCount(in: before))
-        beginRevealWaveFeedback(row: row, col: col, before: before.cells)
+        fireRevealAudio(from: before, to: snapshot)
+        beginRevealWaveFeedback(row: row, col: col, from: before, to: snapshot)
         // Post-flip chain, in the original order: #291 GC submit-on-win →
         // #700 achievement evaluation (LIVE-transition-gated: a no-op reveal
         // on a restored already-won board must not re-inflate the
@@ -327,7 +327,7 @@ public final class MinesweeperGameViewModel {
         // whose handle is published synchronously; awaiting `task.value`
         // keeps `reveal()`'s completion point and ordering unchanged.
         if snapshot.status == .won || snapshot.status == .lost {
-            let isLiveWinTransition = previousStatus != .won
+            let isLiveWinTransition = before.status != .won
             let task = Task {
                 await self.submitWinIfWon()
                 if isLiveWinTransition {
@@ -341,7 +341,7 @@ public final class MinesweeperGameViewModel {
             // Non-terminal reveal: both are status-guarded no-ops here, but
             // keep the calls (original shape) so the guard stays theirs.
             await submitWinIfWon()
-            if previousStatus != .won {
+            if before.status != .won {
                 await evaluateAchievementsIfWon()
             }
         }
