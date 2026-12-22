@@ -654,10 +654,11 @@ Asset Catalog color set(Sudoku 28 組、Minesweeper 34 組,共 62 組,**每一�
 `colorSchemeContrast` / `accessibilityReduceTransparency` / `accessibilityDifferentiateWithoutColor` 在 `Packages/` 仍是**零命中** ——
 這正是本節政策(單純換色不在程式碼判斷),不是缺口。
 
-~~**⚠️ 工程成本:repo 目前一個 Asset Catalog color set 都沒有**,token 全是程式碼 hex 常數(`ThemeColor` struct);
-`colorSchemeContrast` / `accessibilityReduceTransparency` / `accessibilityDifferentiateWithoutColor` **全部零命中**。
-所以這是「**兩 app 全部 token 從程式碼常數遷移到 Asset Catalog**」,不是「加個變體」。
-影響:全部 token · `ThemeColor` 型別 · 既有快照基準(可能整批 churn)· theme 注入路徑。~~(歷史紀錄,#1015 前的狀態)
+> **歷史紀錄(#1015 前的狀態,已不成立):**
+> ~~**⚠️ 工程成本:repo 目前一個 Asset Catalog color set 都沒有**,token 全是程式碼 hex 常數(`ThemeColor` struct);~~
+> ~~`colorSchemeContrast` / `accessibilityReduceTransparency` / `accessibilityDifferentiateWithoutColor` **全部零命中**。~~
+> ~~所以這是「**兩 app 全部 token 從程式碼常數遷移到 Asset Catalog**」,不是「加個變體」。~~
+> ~~影響:全部 token · `ThemeColor` 型別 · 既有快照基準(可能整批 churn)· theme 注入路徑。~~
 
 ### 5.6 字級與間距
 
@@ -678,7 +679,7 @@ Asset Catalog color set(Sudoku 28 組、Minesweeper 34 組,共 62 組,**每一�
 | M4 | 連續數 +1 | 0.3s 數字上滑替換 | crossfade 替換 | 【官方】 |
 | ~~M5~~ | ~~Tab badge 出現~~ | ~~0.2s scale 0.6→1.0 + fade~~ | ~~只 fade~~ | **已撤**:badge 依 §2.3 整個放棄(U-12 做不到,§10.1);無對應實作 |
 | ~~M6~~ | ~~Tab badge 消失~~ | ~~0.2s fade out~~ | ~~同~~ | **已撤**:同 M5 |
-| M7 | 卡片 loading → loaded | shimmer(100–500ms)。**現況(#1066 複核):** 動態 shimmer 未實作 → **#1131**;出貨的是超過 100ms 門檻後的靜態 `.redacted(.placeholder)` | 靜態 placeholder(出貨形態已等於此列) | — |
+| M7 | 卡片 loading → loaded | shimmer(100–500ms)。**現況(#1066 複核):** 動態 shimmer 未實作 → **#1131**;出貨的 loading 只有靜態骨架(如 `.redacted(.placeholder)`;Sudoku Practice 抽題另有 100ms 門檻才顯示),沒有任何動態 shimmer | 靜態 placeholder(出貨的靜態骨架已等於此列) | — |
 | M8 | Tab 切換 | 系統預設 | 系統處理 | — |
 | M9 | 縮圖 → 盤面 shared-element | 矩形放大 + 交叉淡入 0.4s。**未實作(#1066 複核)→ #1132**:盤面以一般 cover / push 開啟 | **純 crossfade** | 【官方】 |
 | M10 | Completion 玻璃升起 | 由下升起 0.45s + 光暈 0.6s | **面板 fade 就位不位移** | 【官方】 |
