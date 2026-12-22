@@ -21,9 +21,10 @@ struct RegularBoardNarrowFallbackTests {
         height: CGFloat,
         chrome: BoardScreenChrome
     ) -> UserInterfaceSizeClass? {
-        container.layoutSizeClass(
-            for: .regular, size: CGSize(width: width, height: height), chrome: chrome, spacing: spacing
+        let prefersCompact = RegularBoardContainer.narrowPrefersCompact(
+            size: CGSize(width: width, height: height), chrome: chrome, spacing: spacing
         )
+        return container.layoutSizeClass(for: .regular, narrowPrefersCompact: prefersCompact)
     }
 
     @Test("the side-by-side minimum is 360 board + 24 gap + 260 rail + 64 insets = 708")
@@ -74,25 +75,22 @@ struct RegularBoardNarrowFallbackTests {
                       CGSize(width: 600, height: 900), CGSize(width: 707, height: 2000)])
     func fillsColumnNeverFallsBack(size: CGSize) {
         for chrome in [tallCompactChrome, shortCompactChrome] {
-            #expect(RegularBoardContainer.fillsColumn.layoutSizeClass(
-                for: .regular, size: size, chrome: chrome, spacing: spacing
-            ) == .regular)
+            #expect(decide(.fillsColumn, width: size.width, height: size.height, chrome: chrome) == .regular)
         }
+        // Even when the size alone says compact would win.
+        #expect(RegularBoardContainer.fillsColumn.layoutSizeClass(for: .regular, narrowPrefersCompact: true) == .regular)
     }
 
     @Test("a compact or unknown size class passes through untouched",
           arguments: [RegularBoardContainer.cappedDetailPane, .fillsColumn])
     func nonRegularPassesThrough(container: RegularBoardContainer) {
-        let size = CGSize(width: 380, height: 2000)
-        #expect(container.layoutSizeClass(for: .compact, size: size, chrome: shortCompactChrome, spacing: spacing) == .compact)
-        #expect(container.layoutSizeClass(for: nil, size: size, chrome: shortCompactChrome, spacing: spacing) == nil)
+        #expect(container.layoutSizeClass(for: .compact, narrowPrefersCompact: true) == .compact)
+        #expect(container.layoutSizeClass(for: nil, narrowPrefersCompact: true) == nil)
     }
 
-    @Test("before the size is known the regular layout is kept")
-    func unknownSizeKeepsRegular() {
-        #expect(RegularBoardContainer.cappedDetailPane.layoutSizeClass(
-            for: .regular, size: nil, chrome: shortCompactChrome, spacing: spacing
-        ) == .regular)
+    @Test("before the size is measured (no decision yet) the regular layout is kept")
+    func unmeasuredKeepsRegular() {
+        #expect(RegularBoardContainer.cappedDetailPane.layoutSizeClass(for: .regular, narrowPrefersCompact: false) == .regular)
     }
 
     @Test("board estimates never go negative")

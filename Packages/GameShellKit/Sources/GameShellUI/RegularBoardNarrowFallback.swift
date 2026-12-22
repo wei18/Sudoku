@@ -6,17 +6,17 @@
 // shrinks to a sliver of one column. Below a minimum width, a narrow Mac board
 // screen may use the compact (iPhone) layout instead, but ONLY when that gives
 // the bigger board. The compact layout spends far more height on chrome than
-// the side-by-side one (Sudoku: 368 pt against 88), so a width-only switch
-// would trade the width squeeze for a worse height squeeze in a short window
-// (measured at 500 pt tall: Sudoku's board would drop from 352 to 132 pt).
+// the side-by-side one (see each game's `screenChrome`), so a width-only
+// switch would trade the width squeeze for a worse height squeeze in a short
+// window.
 //
 // Only the Mac detail pane (`.cappedDetailPane`) can fall back. iPad
 // (`.fillsColumn`) keeps the side-by-side layout at every size.
 //
-// The chrome heights are measured constants, so they do not track Dynamic
-// Type or locale. If one is wrong, only the switch point moves: the predicate
-// still compares two real candidate layouts, so it never picks a layout that
-// is worse than both.
+// The chrome numbers are measured constants, so they do not track Dynamic
+// Type, locale or OS font metrics. If one is wrong, only the switch point
+// moves; near that point the fallback may pick the slightly smaller of the two
+// boards. It never produces a third layout.
 //
 // Residual, not fixed here: below about 360 pt wide the compact board itself
 // still shrinks, because nothing stops the window getting that narrow. A
@@ -27,7 +27,9 @@ public import SwiftUI
 
 /// The space one game's board screen spends outside the board, per layout.
 /// Measured per game; the narrow Mac fallback uses it to estimate which
-/// layout gives the bigger board.
+/// layout gives the bigger board. Both estimates treat the board as a square,
+/// which is exact for 9 × 9 boards and a rough proxy for Minesweeper's larger,
+/// scrolled boards.
 public struct BoardScreenChrome: Sendable, Equatable {
     /// Height the compact (iPhone) layout spends outside the board.
     public let compactHeight: CGFloat
@@ -55,14 +57,16 @@ public extension RegularBoardContainer {
     /// board 360 + board-to-rail gap (`large`, 24) + rail
     /// (`BoardControlRail.width`, 260) + horizontal insets (two `medium`
     /// paddings per side, 4 × 16 = 64) = 708 pt with the default tokens.
-    /// The gap and insets are the ones both games' `macLayout` apply.
+    /// The gap and insets are the ones both games' `macLayout` apply. The
+    /// full rail width is used here because the rail only starts to narrow
+    /// well below this width (Sudoku's narrows from about 608 pt).
     static func minimumSideBySideWidth(spacing: SpacingTokens) -> CGFloat {
         minimumSideBySideBoardSide + spacing.large + BoardControlRail.width + horizontalInsets(spacing)
     }
 
     /// Estimated board side of the side-by-side layout at `size`. It assumes
-    /// the rail is at its narrowest, which can only overestimate the board,
-    /// so any error keeps the side-by-side layout (today's behaviour).
+    /// the rail is already at its narrowest, which can only overestimate the
+    /// board, so an error keeps the side-by-side layout (today's behaviour).
     static func sideBySideBoardSide(size: CGSize, chrome: BoardScreenChrome, spacing: SpacingTokens) -> CGFloat {
         let width = size.width - horizontalInsets(spacing) - spacing.large - chrome.regularRailMinimumWidth
         return max(0, min(width, size.height - chrome.regularHeight))
@@ -75,26 +79,84 @@ public extension RegularBoardContainer {
         max(0, min(size.width, size.height - chrome.compactHeight))
     }
 
-    /// The size class a board screen should lay out with.
-    ///
-    /// - Returns: `.compact` only for the Mac detail pane, when `size` is
-    ///   known, its width is below `minimumSideBySideWidth(spacing:)`, and the
-    ///   compact layout gives the bigger board. Otherwise `sizeClass`
-    ///   unchanged. An unknown size keeps the regular layout.
+    /// Whether a board screen of `size` is narrower than
+    /// `minimumSideBySideWidth(spacing:)` AND the compact layout gives the
+    /// bigger board there. Says nothing about the platform; see
+    /// `layoutSizeClass(for:narrowPrefersCompact:)`.
+    static func narrowPrefersCompact(size: CGSize, chrome: BoardScreenChrome, spacing: SpacingTokens) -> Bool {
+        size.width < minimumSideBySideWidth(spacing: spacing)
+            && compactBoardSide(size: size, chrome: chrome)
+            > sideBySideBoardSide(size: size, chrome: chrome, spacing: spacing)
+    }
+
+    /// The size class a board screen should lay out with: `.compact` only for
+    /// a regular-width Mac detail pane whose size `narrowPrefersCompact`;
+    /// otherwise `sizeClass` unchanged.
     func layoutSizeClass(
         for sizeClass: UserInterfaceSizeClass?,
-        size: CGSize?,
-        chrome: BoardScreenChrome,
-        spacing: SpacingTokens
+        narrowPrefersCompact: Bool
     ) -> UserInterfaceSizeClass? {
-        guard sizeClass == .regular, self == .cappedDetailPane, let size,
-              size.width < Self.minimumSideBySideWidth(spacing: spacing) else { return sizeClass }
-        let compactIsBigger = Self.compactBoardSide(size: size, chrome: chrome)
-            > Self.sideBySideBoardSide(size: size, chrome: chrome, spacing: spacing)
-        return compactIsBigger ? .compact : .regular
+        guard sizeClass == .regular, self == .cappedDetailPane, narrowPrefersCompact else { return sizeClass }
+        return .compact
     }
 
     private static func horizontalInsets(_ spacing: SpacingTokens) -> CGFloat {
         4 * spacing.medium
+    }
+}
+
+// MARK: - Board screen wiring (one copy for both games)
+
+/// The size class a board screen lays out with, after the narrow Mac
+/// fallback. Declare it on the board view and attach
+/// `.boardScreenLayout($sizeClass)` to the end of `body`.
+@propertyWrapper
+public struct BoardLayoutSizeClass: DynamicProperty {
+    @Environment(\.horizontalSizeClass) private var environmentSizeClass
+    @Environment(\.regularBoardContainer) private var container
+    @Environment(\.theme) private var theme
+    // Only the decision is stored, so a live resize re-runs the board's body
+    // only when the decision flips, not on every pixel.
+    @State private var narrowPrefersCompact = false
+    let chrome: BoardScreenChrome
+
+    public init(chrome: BoardScreenChrome) {
+        self.chrome = chrome
+    }
+
+    public var wrappedValue: UserInterfaceSizeClass? {
+        container.layoutSizeClass(for: environmentSizeClass, narrowPrefersCompact: narrowPrefersCompact)
+    }
+
+    public var projectedValue: Self { self }
+
+    var spacing: SpacingTokens { theme.spacing }
+
+    func record(narrowPrefersCompact value: Bool) {
+        narrowPrefersCompact = value
+    }
+}
+
+public extension View {
+    /// Measures the board screen for the narrow Mac fallback and hands the
+    /// resulting size class to everything inside, so children that read
+    /// `\.horizontalSizeClass` themselves (the completion overlay) agree with
+    /// the layout. Attach at the end of the board view's `body`.
+    func boardScreenLayout(_ layout: BoardLayoutSizeClass) -> some View {
+        let chrome = layout.chrome
+        let spacing = layout.spacing
+        return self
+            // Measure the space offered, never the content: with both bounds
+            // given, this frame takes exactly the proposal, so the measured
+            // size cannot depend on which layout is showing (a layout wider
+            // than a tiny window would otherwise feed its own width back in
+            // and could flip the decision back and forth).
+            .frame(minWidth: 0, maxWidth: .infinity, minHeight: 0, maxHeight: .infinity)
+            .onGeometryChange(for: Bool.self) { proxy in
+                RegularBoardContainer.narrowPrefersCompact(size: proxy.size, chrome: chrome, spacing: spacing)
+            } action: { value in
+                layout.record(narrowPrefersCompact: value)
+            }
+            .environment(\.horizontalSizeClass, layout.wrappedValue)
     }
 }

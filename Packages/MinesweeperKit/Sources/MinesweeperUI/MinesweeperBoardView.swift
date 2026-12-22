@@ -47,23 +47,15 @@ public struct MinesweeperBoardView: View {
     // mirroring Sudoku's BoardView.macLayout; iPhone (compact) keeps the
     // vertical stack. swiftui-interaction-footguns: read `horizontalSizeClass`,
     // which is `.regular` on Mac, not a hardcoded `#if os(macOS)`.
-    @Environment(\.horizontalSizeClass) private var environmentSizeClass
+    // #1121: the shared narrow Mac fallback (`BoardLayoutSizeClass`, the
+    // same wiring as Sudoku's `BoardView`) turns a narrow Mac window compact
+    // when that gives the bigger board, so the layout and the pause toggle
+    // switch together.
+    @BoardLayoutSizeClass(chrome: MinesweeperBoardView.screenChrome) private var sizeClass
     // #1101: which sizing rule `macLayout` applies to the board viewport on a
     // regular-width host — iPad fills the column, Mac stays capped to the
     // 900/600 detail-pane rule. Platform-defaulted; tests override it.
     @Environment(\.regularBoardContainer) private var regularBoardContainer
-    // #1121: the board screen's own size, read by the narrow Mac fallback.
-    // `nil` until the first layout pass reports it.
-    @State private var boardScreenSize: CGSize?
-    /// The size class this board screen lays out with. A narrow Mac window
-    /// gets `.compact` when that gives the bigger board (#1121,
-    /// `RegularBoardContainer.layoutSizeClass`, shared with Sudoku's
-    /// `BoardView`), so the layout and the pause toggle switch together.
-    private var sizeClass: UserInterfaceSizeClass? {
-        regularBoardContainer.layoutSizeClass(
-            for: environmentSizeClass, size: boardScreenSize, chrome: Self.screenChrome, spacing: theme.spacing
-        )
-    }
     // #1018 (design.md §6 M13): the reveal wave's plan (Reduce Motion form +
     // timing), resolved once by GameShellUI's `cellFeedbackMotionPlan`; each
     // cell gets its own input from it, mirroring SudokuUI's `BoardView`.
@@ -334,11 +326,6 @@ public struct MinesweeperBoardView: View {
         // which sit vertically centered), so this frame is layout-neutral for the
         // playing state: the board keeps its 16pt padding and centered position.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onGeometryChange(for: CGSize.self) { proxy in
-            proxy.size
-        } action: { size in
-            boardScreenSize = size
-        }
         // #292: the post-game Completion surface replaces the old inline
         // `terminalOverlay` (plain Text on material). It covers the whole board
         // on win/lose with the result hero + leaderboard slice + CTAs. Mounted
@@ -499,6 +486,9 @@ public struct MinesweeperBoardView: View {
                 try? await Task.sleep(for: .seconds(1))
             }
         }
+        // #1121: last, so the measured size is the whole board screen and the
+        // size-class override reaches the completion overlay above.
+        .boardScreenLayout($sizeClass)
     }
 
     // MARK: - Compact (iPhone) layout

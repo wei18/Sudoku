@@ -46,19 +46,11 @@ public struct BoardView: View {
     // Daily solve; see BoardView+Completion.kickOffDailyProgressFetch.
     let fetchStreakAdvance: (@MainActor () async -> CompletionStreakAdvance?)?
     @Environment(\.theme) var theme
-    @Environment(\.horizontalSizeClass) private var environmentSizeClass
-    // #1121: the board screen's own size, read by the narrow Mac fallback
-    // below. `nil` until the first layout pass reports it.
-    @State private var boardScreenSize: CGSize?
     /// The size class this board screen lays out with. A narrow Mac window
-    /// gets `.compact` when that gives the bigger board (#1121,
-    /// `RegularBoardContainer.layoutSizeClass`), so the layout, the digit pad
-    /// and the pause button all switch together.
-    var sizeClass: UserInterfaceSizeClass? {
-        regularBoardContainer.layoutSizeClass(
-            for: environmentSizeClass, size: boardScreenSize, chrome: Self.screenChrome, spacing: theme.spacing
-        )
-    }
+    /// gets `.compact` when that gives the bigger board (#1121, shared
+    /// `BoardLayoutSizeClass`), so the layout, the digit pad and the pause
+    /// button all switch together.
+    @BoardLayoutSizeClass(chrome: BoardView.screenChrome) var sizeClass
     // #1105: which regular-width host (iPad vs Mac) `macLayout` is rendering
     // into — read by BoardView+Layout.swift, so `internal` like `sizeClass`.
     @Environment(\.regularBoardContainer) var regularBoardContainer
@@ -128,11 +120,6 @@ public struct BoardView: View {
         // puts the board edge-to-edge, and a padding here would inset it by
         // definition. Each layout owns its own margins instead.
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onGeometryChange(for: CGSize.self) { proxy in
-            proxy.size
-        } action: { size in
-            boardScreenSize = size
-        }
         .background(theme.surface.background.resolved)
         // #610: full-cover Completion overlay (MS #292/#518 mirror).
         // fix *2: pass dismiss so Close returns the user to the hub.
@@ -178,6 +165,9 @@ public struct BoardView: View {
         .focusable()
         .focused($keyboardFocus)
         .onAppear { keyboardFocus = true }
+        // #1121: a narrow-Mac layout switch can remove a focused rail button;
+        // take keyboard focus back so the board keys keep working.
+        .onChange(of: sizeClass) { keyboardFocus = true }
         .onKeyPress(phases: .down, action: handleKeyPress)
         // #790 fix 2: arming/disarming a digit silently changes what an empty
         // cell's tap does (select → place), but the only prior signal was the
@@ -245,6 +235,9 @@ public struct BoardView: View {
                 break
             }
         }
+        // #1121: last, so the measured size is the whole board screen and the
+        // size-class override reaches every overlay above.
+        .boardScreenLayout($sizeClass)
     }
 
     // #823: `elapsedLabel` + `armedAnnouncementMessage` moved to

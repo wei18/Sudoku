@@ -27,11 +27,8 @@ struct BoardNarrowFallbackTests {
         "8...6...3" + "4..8.3..1" + "7...2...6" +
         ".6....28." + "...419..5" + "....8..79"
 
-    private func board(
-        sizeClass: UserInterfaceSizeClass,
-        container: RegularBoardContainer = .cappedDetailPane
-    ) throws -> some View {
-        let viewModel = GameViewModel(
+    private func makeViewModel() throws -> GameViewModel {
+        GameViewModel(
             identity: PuzzleIdentity(puzzleId: "narrow-1121", kind: .practice, difficulty: .easy),
             board: try Board(clues: Self.clues),
             status: .playing,
@@ -39,7 +36,13 @@ struct BoardNarrowFallbackTests {
             errorIndices: [],
             selection: nil
         )
-        return adFreeBoard(viewModel)
+    }
+
+    private func board(
+        sizeClass: UserInterfaceSizeClass,
+        container: RegularBoardContainer = .cappedDetailPane
+    ) throws -> some View {
+        adFreeBoard(try makeViewModel())
             .environment(\.regularBoardContainer, container)
             .environment(\.theme, DefaultTheme())
             .environment(\.sudokuCell, DefaultTheme().cell)
@@ -106,29 +109,25 @@ struct BoardNarrowFallbackTests {
         #expect(abs(try boardSide(width: 560, height: 700, container: .fillsColumn) - 236) <= 0.5)
     }
 
+    @Test("a window smaller than either layout settles instead of flipping between them")
+    func tinyWindowSettles() throws {
+        // Both layouts overflow 300 × 390; the decision reads the space
+        // offered, not the content, so it cannot feed back on itself.
+        // `boardSide` requires the published value to settle.
+        _ = try boardSide(width: 300, height: 390)
+    }
+
     // MARK: - Baseline
 
     @Test(.enabled(if: !SnapshotEnv.isXcodeCloud))
     func snapshotNarrowMac_light() throws {
-        let viewModel = GameViewModel(
-            identity: PuzzleIdentity(puzzleId: "narrow-1121", kind: .practice, difficulty: .easy),
-            board: try Board(clues: Self.clues),
-            status: .playing,
-            elapsedSeconds: 0,
-            errorIndices: [],
-            selection: nil
-        )
         let host = hostingView(
-            adFreeBoard(viewModel).environment(\.regularBoardContainer, .cappedDetailPane),
+            adFreeBoard(try makeViewModel()).environment(\.regularBoardContainer, .cappedDetailPane),
             size: CGSize(width: 560, height: 700),
             colorScheme: .light,
             sizeClass: .regular
         )
-        // Let `onGeometryChange` report the size, then lay out with it.
-        for _ in 0..<2 {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-            host.layoutSubtreeIfNeeded()
-        }
+        settleLayout(host)
         withSnapshotTesting(record: SnapshotMode.recordMode) {
             assertUISnapshot(of: host, as: .tolerantImage, named: "Board-Mac-narrow-light-inProgress")
         }

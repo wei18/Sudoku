@@ -1,8 +1,8 @@
 // BoardCellSidePreferenceKey — #1121, published by both games' boards.
 //
-// The cell side a board actually rendered with. Nothing in the apps reads it;
-// tests read it to pin measured layout numbers (the narrow Mac fallback's
-// chrome constants) against a real render. Under headless `swift test` the
+// The cell side a board actually rendered with. Tests read it to pin
+// measured layout numbers (the narrow Mac fallback's chrome constants)
+// against a real render. Under headless `swift test` the
 // accessibility tree is empty, so a published value is the only way a test
 // can see where the board landed.
 //

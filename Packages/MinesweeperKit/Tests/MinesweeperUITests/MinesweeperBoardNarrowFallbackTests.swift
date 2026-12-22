@@ -92,8 +92,15 @@ struct MinesweeperBoardNarrowFallbackTests {
         // Side by side at 560: a 212 pt viewport, height-fit scrolling cells,
         // never the compact layout's 59.
         let cell = try cellSide(width: 560, height: 700, container: .fillsColumn)
-        #expect(cell != 59)
         #expect(cell > 59, "height-fit scroll cell \(cell)")
+    }
+
+    @Test("a window smaller than either layout settles instead of flipping between them")
+    func tinyWindowSettles() throws {
+        // Both layouts overflow 300 × 390; the decision reads the space
+        // offered, not the content, so it cannot feed back on itself.
+        // `cellSide` requires the published value to settle.
+        _ = try cellSide(width: 300, height: 390)
     }
 
     // MARK: - Baseline
@@ -104,11 +111,7 @@ struct MinesweeperBoardNarrowFallbackTests {
             .environment(\.bannerSession, .disabled)
             .environment(\.regularBoardContainer, .cappedDetailPane)
         let host = hostingView(view, size: CGSize(width: 560, height: 700), colorScheme: .light, sizeClass: .regular)
-        // Let `onGeometryChange` report the size, then lay out with it.
-        for _ in 0..<2 {
-            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
-            host.layoutSubtreeIfNeeded()
-        }
+        settleLayout(host)
         assertUISnapshot(
             of: host,
             as: .tolerantImage,
