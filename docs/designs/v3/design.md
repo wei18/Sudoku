@@ -221,7 +221,7 @@ MS `3 flags · 24 revealed`),縮圖本身 `.accessibilityHidden(true)`,狀態由
 |---|---|
 | `loading` | 縮圖位置放骨架(**保留格線結構**,不是空白方塊);streak 先渲染(讀本地) |
 | `loaded` | 完整版面 |
-| `allDone` | 三卡改為「今天完成了 + 明日預告」;**badge 消失** |
+| `allDone` | ~~三卡改為「今天完成了 + 明日預告」;**badge 消失**~~ → **更正(#1066):** 另外顯示 `TodayAllDoneBlock`(「今天完成了 + 明日預告」),三卡**保留且可點**(#1021 裁定,`TodayPresentation.swift` 的 `allDone`);badge 依 §2.3 整個放棄(U-12),無可消失之物 |
 | `degraded`(CK 失敗) | **縮圖仍可畫**(盤面由 seed 決定,不依賴 CK),只有完成狀態不可知 → 一律畫未開始態;streak hero 顯示骨架而非整塊消失 |
 | `exhausted`(Sudoku only) | inline empty block,`Practice`(切 tab)/ `Cancel`(關閉 block,留在 Today) |
 | MS 無 `exhausted`/`failed` | D21,結構上不可達 |
@@ -309,7 +309,7 @@ Progress 與 Settings 都是 menu screen ✅;盤面上沒有 GC 入口 ✅。
 在 SE 上從來不成立(「現況 32.0pt」同樣如此)。26.1pt 低於本節自己引用的 28pt 絕對下限。
 要解只能給短螢幕一個**更矮的 G4 變體**(單列 9 鍵,或更矮的格),那是設計決策,不在 #1022 範圍 —— 追蹤於 **#1055**。
 
-**裁定(沿用並更新數字):** 盤面格預設 ~43.2pt 低於 HIG 預設 44pt、高於官方下限 28pt。
+**裁定(沿用並更新數字):** 盤面格預設 ~43.7pt(iPhone 15/17 Pro 實測,見上表;原寫 43.2pt 是 `(W − 4) / 9` 的推導值,#1066 更正)低於 HIG 預設 44pt、高於官方下限 28pt。
 理由:9 欄硬性擠壓,提高格徑只能靠捲動,而捲動破壞「一眼看完整盤」的玩法前提。
 緩解:選取環清晰、MS Intermediate/Expert 已在 #764 提到 44pt、#815 提供 pinch-to-zoom。
 
@@ -647,10 +647,17 @@ pip 數量冗餘編碼(●○○ / ●●○ / ●●●)在 IC 下仍有效,**�
 → **不寫程式碼分支備案**(官方明文反對)。唯一例外是「IC 下要改的不只是顏色」的情境,
 目前專案**沒有**這種情境。
 
-**⚠️ 工程成本:repo 目前一個 Asset Catalog color set 都沒有**,token 全是程式碼 hex 常數(`ThemeColor` struct);
+**✅ 已落地(#1015;#1066 複核 2026-12-22):** 下方原列的工程成本已付清。兩 app 的 token 已全數遷入
+Asset Catalog color set(Sudoku 28 組、Minesweeper 34 組,共 62 組,**每一組都帶 `contrast: high` 外觀**);
+`ThemeColor` 改由 `init(name:light:dark:bundle:)` 以 `Color(name, bundle:)` 取色,`resolved` 優先回傳 catalog 色
+(`GameShellUI/Theme/Theme.swift:57-60, 70`),Light/Dark/Increased Contrast 由系統從 color set 解析。
+`colorSchemeContrast` / `accessibilityReduceTransparency` / `accessibilityDifferentiateWithoutColor` 在 `Packages/` 仍是**零命中** ——
+這正是本節政策(單純換色不在程式碼判斷),不是缺口。
+
+~~**⚠️ 工程成本:repo 目前一個 Asset Catalog color set 都沒有**,token 全是程式碼 hex 常數(`ThemeColor` struct);
 `colorSchemeContrast` / `accessibilityReduceTransparency` / `accessibilityDifferentiateWithoutColor` **全部零命中**。
 所以這是「**兩 app 全部 token 從程式碼常數遷移到 Asset Catalog**」,不是「加個變體」。
-影響:全部 token · `ThemeColor` 型別 · 既有快照基準(可能整批 churn)· theme 注入路徑。
+影響:全部 token · `ThemeColor` 型別 · 既有快照基準(可能整批 churn)· theme 注入路徑。~~(歷史紀錄,#1015 前的狀態)
 
 ### 5.6 字級與間距
 
@@ -669,13 +676,13 @@ pip 數量冗餘編碼(●○○ / ●●○ / ●●●)在 IC 下仍有效,**�
 | M2 | Completion hero 揭示 | 350ms fade + 8pt 上升,stagger 60ms | 純 fade,無位移 | 【官方】 |
 | M3 | Streak pip 推進 | 0.35s 填色 + 1.0→1.12→1.0 | **只填色,不縮放** | 【官方】 |
 | M4 | 連續數 +1 | 0.3s 數字上滑替換 | crossfade 替換 | 【官方】 |
-| M5 | Tab badge 出現 | 0.2s scale 0.6→1.0 + fade | 只 fade | 【官方】 |
-| M6 | Tab badge 消失 | 0.2s fade out | 同 | — |
-| M7 | 卡片 loading → loaded | shimmer(100–500ms) | 靜態 placeholder | — |
+| ~~M5~~ | ~~Tab badge 出現~~ | ~~0.2s scale 0.6→1.0 + fade~~ | ~~只 fade~~ | **已撤**:badge 依 §2.3 整個放棄(U-12 做不到,§10.1);無對應實作 |
+| ~~M6~~ | ~~Tab badge 消失~~ | ~~0.2s fade out~~ | ~~同~~ | **已撤**:同 M5 |
+| M7 | 卡片 loading → loaded | shimmer(100–500ms)。**現況(#1066 複核):** 動態 shimmer 未實作 → **#1131**;出貨的是超過 100ms 門檻後的靜態 `.redacted(.placeholder)` | 靜態 placeholder(出貨形態已等於此列) | — |
 | M8 | Tab 切換 | 系統預設 | 系統處理 | — |
-| M9 | 縮圖 → 盤面 shared-element | 矩形放大 + 交叉淡入 0.4s | **純 crossfade** | 【官方】 |
+| M9 | 縮圖 → 盤面 shared-element | 矩形放大 + 交叉淡入 0.4s。**未實作(#1066 複核)→ #1132**:盤面以一般 cover / push 開啟 | **純 crossfade** | 【官方】 |
 | M10 | Completion 玻璃升起 | 由下升起 0.45s + 光暈 0.6s | **面板 fade 就位不位移** | 【官方】 |
-| M11 | G4 叢集進場 | 隨盤面就位淡入 0.25s | 同 | — |
+| M11 | G4 叢集進場 | 隨盤面就位淡入 0.25s。**未實作(#1066 複核)→ #1133**:叢集隨 cover / push 一起出現 | 同 | — |
 | **M12** | **Sudoku 填對數字** | 80ms scale 0.9→1.0;若行/列/宮完成則 180ms 淡光掃過 | 無縮放;淡光改靜態閃現 | **【官方】** |
 | **M13** | **MS 正確揭開連通區** | 由點擊點向外 120ms 波狀展開(每格 8ms,上限 200ms) | **全部同時顯示,無延遲** | **【官方】** |
 
@@ -699,7 +706,7 @@ pip 數量冗餘編碼(●○○ / ●●○ / ●●●)在 IC 下仍有效,**�
 | `review` 開啟 | **無**(沒有任務完成,放了是謊報) |
 | Streak pip 推進 | **無獨立觸覺**(與完成是同一因果事件) |
 | M12 / M13 格子級 | **無**(一局 40+ 次會稀釋 completion 那一次) |
-| Tab badge / 難度卡選取 | 無 |
+| ~~Tab badge~~(已撤,§2.3 / U-12)/ 難度卡選取 | 無 |
 
 **【官方】禁則:** 同一個 haptic pattern **不得同時用於正面與負面結果**
 (`playing-haptics.md:31`)。`.success` 只給解開/清除,`.error` 只給踩雷,**永不共用**。
@@ -732,7 +739,7 @@ pip 數量冗餘編碼(●○○ / ●●○ / ●●●)在 IC 下仍有效,**�
 |---|---|---|
 | D-1 | Streak hero 形態 | **B:週條放大**(v3.3 再降為一列,見 §3.1) |
 | D-2 | 難度色方案 | **選項 2:各 app accent 的單色明度階** + pip 數量冗餘 |
-| D-3 | Today badge | **B:無數字圓點**(HIG 禁止數字) |
+| D-3 | Today badge | **B:無數字圓點**(HIG 禁止數字)→ **後續:** 系統 `.badge()` 做不到無數字形態(U-12,#1020),依 §2.3 **整個放棄 badge**,不自繪 |
 | D-4 | 明日預告語氣 | **B 當 CTA(`See you tomorrow`)+ A 當副標** |
 | D-5 | 卡片的 Liquid Glass | **收回** —— 且查證後確認這是**修既存違規**,非偏好 |
 | D-6 | Resume 位置 | **A:只在 Today** |
@@ -910,7 +917,7 @@ r2 又抓到一層問題:**C-x / N-x 是我們自己的編號,從來沒有對應
 
 | 項目 | 說明 | 為何可先做 |
 |---|---|---|
-| **Token 遷移到 Asset Catalog** | 兩 app 全部 token 從程式碼常數改為 color set | 與 UI 重構**完全解耦**;做完才有地方放 IC 變體 |
+| ~~**Token 遷移到 Asset Catalog**~~ ✅ #1015 | 兩 app 全部 token 從程式碼常數改為 color set(已落地,見 §5.5) | 與 UI 重構**完全解耦**;做完才有地方放 IC 變體 |
 | **IC 色彩層** | 六色井填入 §5.2/§5.3 的 IC 值 | 依賴上一項,不依賴任何 UI 改動 |
 | **`BoardPreview` 值型別 + mapper 擴充** | 停止丟棄 `boardState` / `stateBlob` | 純資料層,不動 UI |
 | **M12 / M13 格子級回饋動畫** | 盤面內的成功動作動畫 | 現有 board 就能加,不等重構 |
