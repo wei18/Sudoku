@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="Store-baseline orphan gate (#1021): every snapshot baseline mapped by mise-tasks/store/screenshots or a Slot() in scripts/build-ascspec-screenshots.py must (a) exist on disk and (b) still have a live test function that records it. Capture-sourced slots (#1054 CaptureSlot) get an existence + recorder-string check instead (no Swift test involved). Pure python3 stdlib — no Pillow, no fonts, runs on ubuntu-latest."
+#MISE description="Store-baseline orphan gate (#1021): every snapshot baseline mapped by mise-tasks/store/screenshots or a Slot() in scripts/build-ascspec-screenshots.py must (a) exist on disk and (b) still have a live test function that records it. Capture-sourced slots (#1054 CaptureSlot) get an existence + recorder-string check instead (no Swift test involved). Every MAP row's preview slot must also be the symlink `sync` writes, not a regular file (#1109). Pure python3 stdlib — no Pillow, no fonts, runs on ubuntu-latest."
 #
 # Why this exists:
 #   #1021 rewrote the Sudoku Today hub. Test methods were renamed/deleted, but
@@ -25,7 +25,7 @@ REPO_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 cd "$REPO_ROOT"
 
 python3 - <<'PY'
-import re, pathlib, sys
+import os, re, pathlib, sys
 
 root = pathlib.Path('.')
 SUDOKU_TESTS = 'Packages/SudokuKit/Tests/SudokuUITests'
@@ -34,6 +34,7 @@ CAPTURE_PREFIX = 'docs/app-store/captures/'
 CAPTURE_TASK = 'mise-tasks/store/capture'
 rows = []          # swift-backed: (pipeline, key, path, recorder_fn)
 capture_rows = []  # #1054 capture-backed: (pipeline, key, path, slot_name)
+preview_slots = [] # #1109: (slot_path, expected_link_target) for every MAP row
 
 # LOCALES — read from the single source of truth (never re-typed), the same
 # way mise-tasks/store/capture itself does, so a locale added/removed there
@@ -51,7 +52,10 @@ for line in map_path.read_text().splitlines():
     m = re.search(r'"([^"|]+)\|([^"|]+)\|([^"|]+)\|([^"|]+)\|([^"]+)"', line)
     if not m:
         continue
-    app, dev, _loc, slot, path = m.groups()
+    app, dev, loc, slot, path = m.groups()
+    # Same relative target `sync` writes (rel_target: six `../` from the slot dir).
+    preview_slots.append((f'docs/app-store/screenshots/{app}/{dev}/{loc}/{slot}.png',
+                          '../../../../../../' + path))
     if path.startswith('Packages/'):
         rows.append(('store:screenshots', f'{app}/{dev}/{slot}', path,
                      pathlib.Path(path).name.split('.')[0]))
@@ -114,8 +118,23 @@ for pipeline, key, path, slot_name in capture_rows:
     elif slot_name not in capture_task_text:
         failures.append(f'  ORPHANED [{pipeline}] {key}\n             capture exists but {CAPTURE_TASK} no longer names slot {slot_name!r}\n             path: {path}')
 
+# #1109: a preview slot must be the symlink `sync` writes. A regular file there
+# is a frozen copy that stops tracking its baseline (17 solid-black placeholders
+# sat in these slots from #365 until #1109); a missing or mis-aimed link means
+# the MAP changed without a re-sync.
+for slot_path, target in preview_slots:
+    p = root / slot_path
+    if p.is_symlink():
+        actual = os.readlink(p)
+        if actual != target:
+            failures.append(f'  STALE-LINK [preview] {slot_path}\n             points at {actual}\n             MAP says  {target}')
+    elif p.exists():
+        failures.append(f'  FROZEN   [preview] {slot_path}\n             regular file, not a symlink to its baseline')
+    else:
+        failures.append(f'  UNSYNCED [preview] {slot_path}\n             no symlink; MAP row exists')
+
 if failures:
-    print('FAIL [store_baseline_orphans]: mapped store baseline(s) are missing or orphaned\n')
+    print('FAIL [store_baseline_orphans]: mapped store baseline(s) or preview slot(s) are missing, orphaned or out of sync\n')
     print('\n'.join(failures))
     print('\nFix: repoint the slot at a baseline recorded by a LIVE test (check the')
     print('suite directory for fuller states), or restore the test that records it,')
@@ -123,8 +142,10 @@ if failures:
     print('no test regenerates — the frames silently freeze at the last recording.')
     print('For a CaptureSlot: re-run `mise run store:capture`, or restore the slot')
     print('name in mise-tasks/store/capture if it was renamed there.')
+    print('For a FROZEN / UNSYNCED / STALE-LINK preview slot: run')
+    print('`mise run store:screenshots sync` and commit the links.')
     sys.exit(1)
 
 total = len(rows) + len(capture_rows)
-print(f'PASS [store_baseline_orphans]: {total} mapped baselines ({len(rows)} snapshot-backed, {len(capture_rows)} capture-backed), all present with a live recorder.')
+print(f'PASS [store_baseline_orphans]: {total} mapped baselines ({len(rows)} snapshot-backed, {len(capture_rows)} capture-backed), all present with a live recorder; {len(preview_slots)} preview slots linked.')
 PY
