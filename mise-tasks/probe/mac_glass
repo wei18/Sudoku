@@ -1,25 +1,26 @@
 #!/usr/bin/env bash
-#MISE description="#1054 R1 phase 1 glass probe: capture a background, off-screen macOS app window with ScreenCaptureKit and compare it with the owner's manual reference screenshot. Never prompts for consent and never orders a window front. Output: build/mac-glass-probe/."
-#USAGE flag "--prepare" help="Build the dedicated capture bundle and the Debug Mac apps. Needs no consent." default="false"
-#USAGE flag "--reference" help="Owner only, at the keyboard: open the app ON SCREEN and take the reference window screenshot." default="false"
+#MISE description="#1054 R1 phase 1 glass probe: capture a background, off-screen macOS app window with ScreenCaptureKit and compare it with the owner's manual reference screenshots. Never prompts for consent and never orders a window front. Output: build/mac-glass-probe/."
+#USAGE arg "<mode>" help="prepare: build the capture bundle + Debug Mac apps (no consent needed). reference: owner at the keyboard takes the two reference screenshots. capture: consent check, background capture, comparison." {
+#USAGE   choices "prepare" "reference" "capture"
+#USAGE }
 #USAGE flag "--app <app>" help="Which app(s)" default="all" {
 #USAGE   choices "sudoku" "minesweeper" "all"
 #USAGE }
 #
-# Three modes, run in this order (the owner procedure is in the #1054 phase 1 PR):
+# Run the modes in this order; the owner procedure is in the #1054 phase 1 PR.
 #
-#   --prepare    builds build/mac-glass-probe/GlassProbeCapture.app (the only
-#                binary that ever gets Screen Recording) and the Debug Mac apps.
-#   --reference  owner at the keyboard: opens the app on screen in `onscreen`
-#                capture mode (same content size as the probe) and runs an
-#                interactive window screenshot.
-#   (default)    checks consent without prompting; if present, opens each app
-#                in the BACKGROUND (`open -g`) with `-uitest-mac-capture-window
-#                offscreen`, captures its window 3 times through the bundle,
-#                quits it, and compares capture-1 with the reference.
-#
-# The default mode never rebuilds the bundle: with ad-hoc signing a rebuild
-# changes the code hash, and the Screen Recording grant no longer matches.
+#   prepare    builds build/mac-glass-probe/GlassProbeCapture.app (the only
+#              binary that should ever get Screen Recording) and the Debug Mac
+#              apps. Re-running it re-signs the bundle: with an ad-hoc signature
+#              that voids an existing Screen Recording grant.
+#   reference  owner at the keyboard. Per app, two window screenshots of the
+#              `onscreen` capture mode (same size as the probe): first with the
+#              window in the background (never clicked; the same state the
+#              probe captures), then after a click (the active look users see).
+#   capture    checks consent without prompting. If present, opens each app in
+#              the BACKGROUND (`open -g`) with `-uitest-mac-capture-window
+#              offscreen`, captures its window through the bundle, quits it, and
+#              compares capture-1 with both references.
 
 set -euo pipefail
 
@@ -28,32 +29,57 @@ cd "$REPO_ROOT"
 # shellcheck source=../lib/sim-app.sh
 source "$REPO_ROOT/mise-tasks/lib/sim-app.sh"
 
-PREPARE="${usage_prepare:-false}"
-REFERENCE="${usage_reference:-false}"
+MODE="${usage_mode:?mode is required: prepare, reference or capture}"
 APP="${usage_app:-all}"
 
 OUT_ROOT="$REPO_ROOT/build/mac-glass-probe"
 BUNDLE="$OUT_ROOT/GlassProbeCapture.app"
 BUNDLE_ID="com.wei18.glass-probe-capture"
 DERIVED="$REPO_ROOT/DerivedData"
-SIGN_IDENTITY="${GLASS_PROBE_SIGN_IDENTITY:--}"
-SETTLE_SECONDS=8
+P3_PROFILE="/System/Library/ColorSync/Profiles/Display P3.icc"
+LAUNCH_TIMEOUT=60
+SETTLE_SECONDS=5
 MAX_LOAD="$(( $(sysctl -n hw.ncpu) * 2 ))"
 
 if [ "$APP" = "all" ]; then APPS="sudoku minesweeper"; else APPS="$APP"; fi
 
 app_path_for() { echo "$DERIVED/Build/Products/Debug/$(app_scheme_for "$1").app"; }
 
-# The probe's launch arguments: the shared showcase board, English, all audio
-# muted through the argument domain (nothing is persisted to the app's defaults).
+# The probe's launch arguments: the shared showcase board, English, audio muted
+# and saved window state ignored, both through the argument domain (nothing is
+# persisted to the app's defaults).
 launch_args_for() {
   local bundle; bundle="$(app_bundle_for "$1")"
-  echo "-uitest-route board:showcase -AppleLanguages (en) -${bundle}.audio.isMuted YES"
+  echo "-uitest-route board:showcase -AppleLanguages (en) -${bundle}.audio.isMuted YES -ApplePersistenceIgnoreState YES"
 }
 
-newest_pid_of() {
-  pgrep -n -f "^$(app_path_for "$1")/Contents/MacOS/" || true
+# Opens a new instance of the Debug app and prints its pid once it is running.
+# Extra `open` flags (such as -g) come first, then `--args` and app arguments.
+APP_PID=""
+launch_app() {
+  local app="$1"; shift
+  local exe; exe="$(app_path_for "$app")/Contents/MacOS/$(app_scheme_for "$app")"
+  local before; before="$(pgrep -f "^$exe" | tr '\n' ' ' || true)"
+  open -n "$@"
+  local waited=0 pid=""
+  while [ -z "$pid" ] && [ "$waited" -lt "$LAUNCH_TIMEOUT" ]; do
+    sleep 1; waited=$((waited + 1))
+    for candidate in $(pgrep -f "^$exe" || true); do
+      case " $before " in *" $candidate "*) ;; *) pid="$candidate" ;; esac
+    done
+  done
+  if [ -z "$pid" ]; then
+    echo "error: $app did not start within ${LAUNCH_TIMEOUT}s" >&2
+    return 4
+  fi
+  APP_PID="$pid"
 }
+
+quit_app() {
+  if [ -n "$APP_PID" ]; then kill "$APP_PID" 2>/dev/null || true; fi
+  APP_PID=""
+}
+trap quit_app EXIT INT TERM
 
 build_capture_bundle() {
   echo "==> swift build window-capture (release)"
@@ -77,21 +103,19 @@ build_capture_bundle() {
 </dict>
 </plist>
 PLIST
-  echo "==> codesign $BUNDLE (identity: $SIGN_IDENTITY)"
-  codesign --force --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID" "$BUNDLE"
+  # Ad-hoc on purpose: this machine has no valid signing identity (#1137), and
+  # an ad-hoc grant dies with the next rebuild instead of outliving phase 1.
+  echo "==> codesign (ad-hoc) $BUNDLE"
+  codesign --force --sign - --identifier "$BUNDLE_ID" "$BUNDLE"
   codesign --verify --strict "$BUNDLE"
-  if [ "$SIGN_IDENTITY" = "-" ]; then
-    echo "    note: ad-hoc signature. The Screen Recording grant is tied to this exact build;"
-    echo "    re-running --prepare invalidates it. Set GLASS_PROBE_SIGN_IDENTITY to a valid"
-    echo "    signing identity for a grant that survives rebuilds."
-  fi
 }
 
-# Debug Mac build, signed ad-hoc with the entitlements stripped: the probe
-# needs no iCloud or Game Center, and this machine has no valid signing
-# certificate. Rendering does not depend on signing.
+# Debug Mac build, signed ad-hoc with the entitlements stripped: this machine
+# has no valid signing certificate (#1137). The capture mode keeps the app off
+# CloudKit and Game Center, which need those entitlements.
 build_debug_app() {
   local scheme; scheme="$(app_scheme_for "$1")"
+  check_disk_gate 15 "build $scheme"
   check_load_gate "$MAX_LOAD" 900 "build $scheme"
   echo "==> xcodebuild $scheme Debug (macOS)"
   xcodebuild -workspace Game.xcworkspace -scheme "$scheme" -configuration Debug \
@@ -111,8 +135,8 @@ build_debug_app() {
 # the tool's exit code, so the tool writes it to a status file.
 run_bundle() {
   local log="$1"; shift
-  local status="$OUT_ROOT/status"
-  rm -f "$status" "$log"   # `open --stdout` appends to an existing file
+  local status; status="$(mktemp "$OUT_ROOT/status.XXXXXX")"
+  rm -f "$status" "$log"   # the tool creates the status file; `open --stdout` appends
   # `-W` sometimes cannot block on a process that exits quickly ("Unable to
   # block on application"), so the status file, not `open`, says when it ended.
   open -g -W -n --env "WINDOW_CAPTURE_STATUS_FILE=$status" --stdout "$log" --stderr "$log" "$BUNDLE" --args "$@" \
@@ -124,76 +148,103 @@ run_bundle() {
     echo "error: the capture bundle exited without writing its status file" >&2
     return 4
   fi
-  return "$(tr -d '[:space:]' <"$status")"
+  local code; code="$(tr -d '[:space:]' <"$status")"
+  rm -f "$status"
+  return "$code"
+}
+
+# Compares two PNGs pixel for pixel with the repo's one comparator, after
+# tagging both as Display P3 (the comparator reads raw RGB values).
+compare_pngs() {
+  local label="$1" reference="$2" capture="$3" dir="$4"
+  local ref_p3="$dir/$label-reference-p3.png" cap_p3="$dir/$label-capture-p3.png"
+  sips -m "$P3_PROFILE" "$reference" --out "$ref_p3" >/dev/null
+  sips -m "$P3_PROFILE" "$capture" --out "$cap_p3" >/dev/null
+  echo "    [$label] exact:"
+  python3 scripts/compare_capture.py "$ref_p3" "$cap_p3" --json "$dir/$label-exact.json" | sed 's/^/      /' || true
 }
 
 mkdir -p "$OUT_ROOT"
 
-if [ "$PREPARE" = "true" ]; then
+case "$MODE" in
+prepare)
   echo "==> tuist generate"
   mise run tuist:generate >/dev/null
   build_capture_bundle
   for app in $APPS; do build_debug_app "$app"; done
   echo "==> prepared. Bundle to grant Screen Recording to: $BUNDLE"
   exit 0
-fi
+  ;;
+esac
 
 for app in $APPS; do
   if [ ! -d "$(app_path_for "$app")" ]; then
-    echo "error: $(app_path_for "$app") is missing; run: mise run probe:mac_glass --prepare" >&2
+    echo "error: $(app_path_for "$app") is missing; run: mise run probe:mac_glass prepare" >&2
     exit 1
   fi
 done
 
-if [ "$REFERENCE" = "true" ]; then
+case "$MODE" in
+reference)
   for app in $APPS; do
-    ref="$OUT_ROOT/reference/$app.png"
-    mkdir -p "$(dirname "$ref")"
+    mkdir -p "$OUT_ROOT/reference"
+    background="$OUT_ROOT/reference/$app-background.png"
+    active="$OUT_ROOT/reference/$app-active.png"
+    rm -f "$background" "$active"
     # shellcheck disable=SC2046  # word-split the launch arguments on purpose
-    open -n "$(app_path_for "$app")" --args $(launch_args_for "$app") -uitest-mac-capture-window onscreen
+    launch_app "$app" -g "$(app_path_for "$app")" --args $(launch_args_for "$app") -uitest-mac-capture-window onscreen
     sleep "$SETTLE_SECONDS"
-    echo "==> $app: within 6 seconds, click the board window's title bar so it is the active window."
+    echo "==> $app 1/2 (background): make sure the board window is visible, but do NOT click it."
+    echo "    Click it only with the camera cursor that appears now."
+    screencapture -i -W -o "$background" || true
+    echo "==> $app 2/2 (active): within 6 seconds, click the board window's title bar."
     sleep 6
-    echo "    Now click the board window with the camera cursor (one window, no shadow)."
-    screencapture -i -W -o "$ref" || true
-    kill "$(newest_pid_of "$app")" 2>/dev/null || true
-    if [ ! -s "$ref" ]; then
-      echo "error: no reference saved for $app. Fallback: Cmd-Shift-4, Space, Option-click the window," >&2
-      echo "       then move the file from the Desktop to $ref" >&2
-      exit 1
-    fi
-    echo "    saved $ref ($(sips -g pixelWidth -g pixelHeight "$ref" | awk '/pixel/{printf "%s ", $2}')px)"
+    echo "    Now click the board window with the camera cursor."
+    screencapture -i -W -o "$active" || true
+    quit_app
+    for ref in "$background" "$active"; do
+      if [ ! -s "$ref" ]; then
+        echo "error: $ref was not saved. Fallback: Cmd-Shift-4, Space, Option-click the window," >&2
+        echo "       then move the file from the Desktop to $ref" >&2
+        exit 1
+      fi
+      echo "    saved $ref ($(sips -g pixelWidth -g pixelHeight "$ref" | awk '/pixel/{printf "%s ", $2}')px)"
+    done
   done
-  exit 0
-fi
-
-if [ ! -d "$BUNDLE" ]; then
-  echo "error: $BUNDLE is missing; run: mise run probe:mac_glass --prepare" >&2
-  exit 1
-fi
-
-echo "==> consent check (no prompt)"
-run_bundle "$OUT_ROOT/preflight.log" preflight || exit $?
-
-for app in $APPS; do
-  out="$OUT_ROOT/capture/$app"
-  mkdir -p "$out"
-  echo "==> $app: open in the background, window off screen"
-  # shellcheck disable=SC2046
-  open -g -n "$(app_path_for "$app")" --args $(launch_args_for "$app") -uitest-mac-capture-window offscreen
-  sleep "$SETTLE_SECONDS"
-  pid="$(newest_pid_of "$app")"
-  if [ -z "$pid" ]; then echo "error: $app did not start" >&2; exit 4; fi
-  code=0
-  run_bundle "$out/capture.log" capture --pid "$pid" --out-dir "$out" --runs 3 || code=$?
-  kill "$pid" 2>/dev/null || true
-  [ "$code" -eq 0 ] || exit "$code"
-  ref="$OUT_ROOT/reference/$app.png"
-  if [ -f "$ref" ]; then
-    echo "==> $app: compare with the reference"
-    "$BUNDLE/Contents/MacOS/window-capture" compare --reference "$ref" --capture "$out/capture-1.png" --out-dir "$out"
-  else
-    echo "    no reference at $ref; run --reference first for the comparison"
+  ;;
+capture)
+  if [ ! -d "$BUNDLE" ]; then
+    echo "error: $BUNDLE is missing; run: mise run probe:mac_glass prepare" >&2
+    exit 1
   fi
-done
-echo "==> done: $OUT_ROOT"
+  echo "==> consent check (no prompt)"
+  run_bundle "$OUT_ROOT/preflight.log" preflight || exit $?
+  failed=0
+  for app in $APPS; do
+    out="$OUT_ROOT/capture/$app"
+    mkdir -p "$out"
+    echo "==> $app: open in the background, window off screen"
+    # shellcheck disable=SC2046
+    launch_app "$app" -g "$(app_path_for "$app")" --args $(launch_args_for "$app") -uitest-mac-capture-window offscreen
+    code=0
+    run_bundle "$out/capture.log" capture "$APP_PID" "$out" || code=$?
+    quit_app
+    [ "$code" -eq 0 ] || exit "$code"
+    if ! grep -q "isOnScreen=false" "$out/capture.log"; then
+      echo "error: the $app window was on screen when it was captured; the off-screen placement failed" >&2
+      failed=1
+      continue
+    fi
+    for state in background active; do
+      ref="$OUT_ROOT/reference/$app-$state.png"
+      if [ -f "$ref" ]; then
+        compare_pngs "$state" "$ref" "$out/capture-1.png" "$out"
+      else
+        echo "    no $state reference at $ref; run the reference mode first"
+      fi
+    done
+  done
+  echo "==> done: $OUT_ROOT"
+  exit "$failed"
+  ;;
+esac

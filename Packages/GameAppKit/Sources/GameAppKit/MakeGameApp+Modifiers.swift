@@ -18,6 +18,9 @@
 // (confirmed via instrumented sim repro). The alert now lives directly in
 // `GameRoot.body`, alongside the `fullScreenCover` binding that already
 // worked via the same @Observable-flag pattern — see `GameRoot.swift`.
+//
+// #1054: DEBUG macOS builds also get the capture-window hook for the
+// ScreenCaptureKit glass probe (`UITestMacCaptureWindow.swift`).
 
 internal import SwiftUI
 internal import GameShellUI

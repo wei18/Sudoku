@@ -3,13 +3,16 @@
 // `SCShareableContent` call without consent puts up the system prompt.
 
 internal import CoreGraphics
+internal import CoreVideo
 @preconcurrency internal import ScreenCaptureKit
 internal import WindowCaptureCore
 
-struct CaptureTarget: @unchecked Sendable {
+struct CaptureTarget {
     let window: SCWindow
     let filter: SCContentFilter
 
+    /// `isOnScreen=false` is what the probe expects; `isActive` reports whether
+    /// the window drew its active appearance as far as the window server knows.
     var summary: String {
         let frame = window.frame
         return "window \(window.windowID) of pid \(window.owningApplication?.processID ?? -1) "
@@ -22,29 +25,31 @@ struct CaptureTarget: @unchecked Sendable {
 
 enum ScreenCapture {
     static func window(ofPid pid: Int32) async throws -> CaptureTarget {
-        let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false)
-        let infos = content.windows.map {
+        let windows = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: false).windows
+        let infos = windows.map {
             WindowInfo(
                 id: $0.windowID,
                 pid: $0.owningApplication?.processID ?? -1,
                 frame: $0.frame,
-                layer: $0.windowLayer
+                layer: $0.windowLayer,
+                bundleIdentifier: $0.owningApplication?.bundleIdentifier
             )
         }
-        let chosen = try WindowSelection.appWindow(pid: pid, in: infos)
-        guard let window = content.windows.first(where: { $0.windowID == chosen.id }) else {
-            throw WindowSelectionError.noWindow(pid: pid, windowsOfPid: 0)
-        }
+        let window = windows[try WindowSelection.appWindowIndex(pid: pid, in: infos)]
         return CaptureTarget(window: window, filter: SCContentFilter(desktopIndependentWindow: window))
     }
 
-    /// One screenshot of the window at its native pixel scale, without the
-    /// window shadow or the cursor.
+    /// One screenshot of the window at its native pixel scale, in Display P3
+    /// (the space a manual macOS screenshot uses), without the window shadow
+    /// or the cursor.
     static func screenshot(of target: CaptureTarget) async throws -> CGImage {
         let scale = CGFloat(target.filter.pointPixelScale)
         let config = SCStreamConfiguration()
         config.width = Int((target.filter.contentRect.width * scale).rounded())
         config.height = Int((target.filter.contentRect.height * scale).rounded())
+        config.scalesToFit = false
+        config.pixelFormat = kCVPixelFormatType_32BGRA
+        config.colorSpaceName = CGColorSpace.displayP3
         config.showsCursor = false
         config.ignoreShadowsSingleWindow = true
         config.captureResolution = .best

@@ -1,7 +1,7 @@
 import Testing
 @testable import WindowCaptureCore
 
-@Suite("ConsentMessage.missing")
+@Suite("ConsentMessage")
 struct ConsentMessageTests {
 
     @Test func namesTheBundleToGrantAndTheSettingsPane() {
@@ -13,6 +13,7 @@ struct ConsentMessageTests {
         #expect(text.contains("com.wei18.glass-probe-capture"))
         #expect(text.contains("/repo/build/mac-glass-probe/GlassProbeCapture.app"))
         #expect(text.contains("Privacy & Security"))
+        #expect(text.contains("not to Terminal"))
         #expect(!text.contains("not running from the dedicated app bundle"))
     }
 
@@ -21,6 +22,12 @@ struct ConsentMessageTests {
     @Test func warnsWhenNotRunningFromTheDedicatedBundle() {
         let text = ConsentMessage.missing(bundleIdentifier: nil, bundlePath: "/usr/local/bin")
         #expect(text.contains("not running from the dedicated app bundle"))
-        #expect(text.contains("mise run probe:mac_glass"))
+        #expect(text.contains("mise run probe:mac_glass capture"))
+    }
+
+    @Test func alertPendingNamesTheTimeoutAndTheAlert() {
+        let text = ConsentMessage.alertPending(seconds: 15)
+        #expect(text.contains("15 s"))
+        #expect(text.contains("confirmation alert"))
     }
 }

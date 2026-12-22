@@ -58,9 +58,7 @@ public enum UITestLaunchArg {
 
     /// Testable core: the screen key following `-uitest-route` in `arguments`.
     public static func routeValue(in arguments: [String]) -> String? {
-        guard let index = arguments.firstIndex(of: route),
-              index + 1 < arguments.count else { return nil }
-        return arguments[index + 1]
+        value(after: route, in: arguments)
     }
 
     /// #931: swaps in `UITestFlipOnBackgroundNotificationAuthorizing` for the
@@ -109,9 +107,7 @@ public enum UITestLaunchArg {
     /// Testable core: the fault-mode key following `-uitest-puzzle-fault` in
     /// `arguments`.
     public static func puzzleFaultValue(in arguments: [String]) -> String? {
-        guard let index = arguments.firstIndex(of: puzzleFault),
-              index + 1 < arguments.count else { return nil }
-        return arguments[index + 1]
+        value(after: puzzleFault, in: arguments)
     }
 
     /// #935 batch 3: Sudoku + MS, signals a DEBUG-only fake to report today's
@@ -196,6 +192,14 @@ public enum UITestLaunchArg {
     /// by `UITestMacCaptureWindow`; a no-op on iOS. Absent from Release builds
     /// via the `#if DEBUG` guard.
     public static let macCaptureWindow = "-uitest-mac-capture-window"
+
+    /// The argument right after the first `flag` in `arguments`, or nil when
+    /// the flag is absent or last. Shared by every flag that takes a value.
+    public static func value(after flag: String, in arguments: [String]) -> String? {
+        guard let index = arguments.firstIndex(of: flag),
+              index + 1 < arguments.count else { return nil }
+        return arguments[index + 1]
+    }
 }
 
 #endif

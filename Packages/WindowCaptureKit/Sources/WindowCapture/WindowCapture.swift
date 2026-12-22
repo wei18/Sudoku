@@ -3,17 +3,18 @@
 // Consent rule: `CGPreflightScreenCaptureAccess()` runs before any
 // ScreenCaptureKit call. Without consent the tool prints what is missing and
 // exits 3. It never calls `CGRequestScreenCaptureAccess()` and never touches
-// `SCShareableContent` without consent, because either would put up a prompt
-// that nobody on this shared machine is there to answer.
+// `SCShareableContent` without consent. Limit: macOS can still hold a periodic
+// re-confirmation alert after the preflight passes; a watchdog then exits 3
+// instead of waiting on it.
 //
 // Window rule: the tool only reads windows. It never orders a window front or
 // activates an app; `SCContentFilter(desktopIndependentWindow:)` captures a
 // window wherever it is, including off screen (WWDC22 10155).
 //
-// Exit codes: 0 ok, 2 usage, 3 consent missing, 4 failure. When
-// `WINDOW_CAPTURE_STATUS_FILE` is set, the code is also written there, because
-// `open` (which launches the bundle so the grant belongs to it) does not pass
-// the exit code back.
+// Exit codes: 0 ok, 2 usage, 3 consent missing or alert pending, 4 failure.
+// When `WINDOW_CAPTURE_STATUS_FILE` is set, the code is also written there,
+// because `open` (which launches the bundle so the grant belongs to it) does
+// not pass the exit code back.
 
 internal import CoreGraphics
 internal import Foundation
@@ -21,8 +22,16 @@ internal import WindowCaptureCore
 
 @main
 enum WindowCaptureMain {
+    /// How long the window list may take before an unanswered alert is assumed.
+    static let windowListTimeout = 15
+    /// Captures taken while waiting for two identical frames in a row.
+    static let maxSettleCaptures = 15
+
     static func main() async {
-        let code = await run(Array(CommandLine.arguments.dropFirst()))
+        exitWithStatus(await run(Array(CommandLine.arguments.dropFirst())))
+    }
+
+    static func exitWithStatus(_ code: Int32) -> Never {
         // The status file tells the wrapper the run is over, so the log must be
         // complete before it appears.
         fflush(stdout)
@@ -43,11 +52,9 @@ enum WindowCaptureMain {
         switch command {
         case .preflight:
             return preflight() ? 0 : 3
-        case .capture(let pid, let outDir, let runs):
+        case .capture(let pid, let outDir):
             guard preflight() else { return 3 }
-            return await capture(pid: pid, outDir: outDir, runs: runs)
-        case .compare(let reference, let capture, let outDir):
-            return compare(reference: reference, capture: capture, outDir: outDir)
+            return await capture(pid: pid, outDir: outDir)
         }
     }
 
@@ -66,59 +73,55 @@ enum WindowCaptureMain {
         return false
     }
 
-    static func capture(pid: Int32, outDir: String, runs: Int) async -> Int32 {
+    /// Waits until two consecutive captures are identical (first paint and
+    /// launch animations are over), saves that frame as capture-1, then two
+    /// more captures, and prints every file's SHA-256.
+    static func capture(pid: Int32, outDir: String) async -> Int32 {
+        let watchdog = Task {
+            try await Task.sleep(for: .seconds(windowListTimeout))
+            printError(ConsentMessage.alertPending(seconds: windowListTimeout))
+            exitWithStatus(3)
+        }
         do {
             try FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
             let target = try await ScreenCapture.window(ofPid: pid)
+            watchdog.cancel()
             print(target.summary)
-            for run in 1...runs {
-                let image = try await ScreenCapture.screenshot(of: target)
-                let path = (outDir as NSString).appendingPathComponent("capture-\(run).png")
-                try PNGFile.write(image, to: path)
-                print("capture-\(run).png \(image.width)x\(image.height) sha256=\(try PNGFile.sha256(of: path))")
+            var previous = try PNGFile.encode(try await ScreenCapture.screenshot(of: target))
+            var settled = false
+            for attempt in 2...maxSettleCaptures {
+                try await Task.sleep(for: .seconds(1))
+                let next = try PNGFile.encode(try await ScreenCapture.screenshot(of: target))
+                defer { previous = next }
+                if next.data == previous.data {
+                    print("settled: captures \(attempt - 1) and \(attempt) are identical")
+                    settled = true
+                    break
+                }
+            }
+            var frames = [previous]
+            for _ in 2...3 {
+                try await Task.sleep(for: .seconds(1))
+                frames.append(try PNGFile.encode(try await ScreenCapture.screenshot(of: target)))
+            }
+            for (index, frame) in frames.enumerated() {
+                let name = "capture-\(index + 1).png"
+                try frame.data.write(to: URL(fileURLWithPath: (outDir as NSString).appendingPathComponent(name)))
+                print("\(name) \(frame.width)x\(frame.height) sha256=\(PNGFile.sha256(frame.data))")
+            }
+            guard settled else {
+                printError("error: the window did not settle within \(maxSettleCaptures) captures (still animating?)")
+                return 4
             }
             return 0
         } catch {
+            watchdog.cancel()
             printError("error: capture failed: \(error)")
-            return 4
-        }
-    }
-
-    static func compare(reference: String, capture: String, outDir: String) -> Int32 {
-        do {
-            try FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
-            let referenceImage = try PNGFile.read(reference)
-            let captureImage = try PNGFile.read(capture)
-            let sideBySide = (outDir as NSString).appendingPathComponent("side-by-side.png")
-            try PNGFile.write(try Composite.sideBySide(referenceImage, captureImage), to: sideBySide)
-            print("side-by-side: \(sideBySide)")
-            let lhs = try PNGFile.rgba(referenceImage)
-            let rhs = try PNGFile.rgba(captureImage)
-            for threshold in [0, 8] {
-                let diff = try PixelComparison.compare(lhs, rhs, threshold: threshold)
-                print(Report.line(diff, threshold: threshold))
-            }
-            let diff = try PixelComparison.compare(lhs, rhs, threshold: 8)
-            let maskPath = (outDir as NSString).appendingPathComponent("diff-mask.png")
-            try PNGFile.write(try Composite.diffMask(capture: rhs, diff: diff), to: maskPath)
-            print("diff mask (red = channel delta > 8): \(maskPath)")
-            return 0
-        } catch {
-            printError("error: compare failed: \(error)")
             return 4
         }
     }
 
     static func printError(_ text: String) {
         FileHandle.standardError.write(Data((text + "\n").utf8))
-    }
-}
-
-enum Report {
-    static func line(_ diff: PixelDiff, threshold: Int) -> String {
-        let percent = Double(diff.differingPixels) / Double(max(diff.totalPixels, 1)) * 100
-        let box = diff.boundingBox.map { "(\($0.minX),\($0.minY))-(\($0.maxX),\($0.maxY))" } ?? "none"
-        return "delta > \(threshold): \(diff.differingPixels) of \(diff.totalPixels) px "
-            + "(\(String(format: "%.3f", percent)) %), max channel delta \(diff.maxChannelDelta), bbox \(box)"
     }
 }
