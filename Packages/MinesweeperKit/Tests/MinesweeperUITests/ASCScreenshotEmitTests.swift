@@ -2,11 +2,16 @@
 // Minesweeper by rendering the REAL screens at EXACT ASC pixel dimensions,
 // opaque (no alpha). MS mirror of SudokuKit's emitter. See ASCScreenshotRender.swift.
 //
-// Gated behind `ASC_EMIT_SCREENSHOTS=1`. To regenerate:
+// Gated behind `ASC_EMIT_SCREENSHOTS=1`. To run it:
 //
 //   ASC_EMIT_SCREENSHOTS=1 swift test \
 //     --package-path Packages/MinesweeperKit \
 //     --filter ASCScreenshotEmitTests
+//
+// The output lands on the committed preview symlinks (#1109): the run replaces
+// them with regular files, which scan:store_baseline_orphans rejects. Treat it
+// as scratch output, never commit it, and restore the links afterwards with
+// `mise run store:screenshots sync`. Whether this emitter should exist: #1141.
 //
 // Determinism mirrors the MS snapshot suites: seeded VMs
 // (MinesweeperGameViewModel(seeded:), DailyHubViewModel.setStateForTesting).

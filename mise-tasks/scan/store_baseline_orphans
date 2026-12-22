@@ -34,7 +34,7 @@ CAPTURE_PREFIX = 'docs/app-store/captures/'
 CAPTURE_TASK = 'mise-tasks/store/capture'
 rows = []          # swift-backed: (pipeline, key, path, recorder_fn)
 capture_rows = []  # #1054 capture-backed: (pipeline, key, path, slot_name)
-preview_slots = [] # #1109: (slot_path, expected_link_target) for every MAP row
+preview_slots = [] # #1109: (slot_path, baseline_path) for every MAP row
 
 # LOCALES — read from the single source of truth (never re-typed), the same
 # way mise-tasks/store/capture itself does, so a locale added/removed there
@@ -49,13 +49,13 @@ LOCALES = [tok.strip().strip('"') for tok in m.group(1).split(',') if tok.strip(
 # Pipeline 1 — the preview symlink map: "app|device|locale|slot|path"
 map_path = pathlib.Path('mise-tasks/store/screenshots')
 for line in map_path.read_text().splitlines():
+    if line.lstrip().startswith('#'):
+        continue  # a commented-out row is not in the bash MAP array
     m = re.search(r'"([^"|]+)\|([^"|]+)\|([^"|]+)\|([^"|]+)\|([^"]+)"', line)
     if not m:
         continue
     app, dev, loc, slot, path = m.groups()
-    # Same relative target `sync` writes (rel_target: six `../` from the slot dir).
-    preview_slots.append((f'docs/app-store/screenshots/{app}/{dev}/{loc}/{slot}.png',
-                          '../../../../../../' + path))
+    preview_slots.append((f'docs/app-store/screenshots/{app}/{dev}/{loc}/{slot}.png', path))
     if path.startswith('Packages/'):
         rows.append(('store:screenshots', f'{app}/{dev}/{slot}', path,
                      pathlib.Path(path).name.split('.')[0]))
@@ -119,19 +119,25 @@ for pipeline, key, path, slot_name in capture_rows:
         failures.append(f'  ORPHANED [{pipeline}] {key}\n             capture exists but {CAPTURE_TASK} no longer names slot {slot_name!r}\n             path: {path}')
 
 # #1109: a preview slot must be the symlink `sync` writes. A regular file there
-# is a frozen copy that stops tracking its baseline (17 solid-black placeholders
-# sat in these slots from #365 until #1109); a missing or mis-aimed link means
-# the MAP changed without a re-sync.
-for slot_path, target in preview_slots:
+# is a frozen copy that stops tracking its baseline; a missing or mis-aimed link
+# means MAP changed without a re-sync; a slot with no MAP row is left over.
+for slot_path, path in preview_slots:
     p = root / slot_path
+    if not (root / path).exists():
+        continue  # reported as MISSING above; `sync` skips this row too
     if p.is_symlink():
-        actual = os.readlink(p)
-        if actual != target:
-            failures.append(f'  STALE-LINK [preview] {slot_path}\n             points at {actual}\n             MAP says  {target}')
+        resolved = os.path.normpath(os.path.join(os.path.dirname(slot_path), os.readlink(p)))
+        if resolved != path:
+            failures.append(f'  STALE-LINK [preview] {slot_path}\n             points at {resolved}\n             MAP says  {path}')
     elif p.exists():
         failures.append(f'  FROZEN   [preview] {slot_path}\n             regular file, not a symlink to its baseline')
     else:
         failures.append(f'  UNSYNCED [preview] {slot_path}\n             no symlink; MAP row exists')
+
+mapped_slots = {slot_path for slot_path, _ in preview_slots}
+for p in sorted(root.glob('docs/app-store/screenshots/*/*/*/*.png')):
+    if p.as_posix() not in mapped_slots:
+        failures.append(f'  UNMAPPED [preview] {p.as_posix()}\n             no MAP row names this slot')
 
 if failures:
     print('FAIL [store_baseline_orphans]: mapped store baseline(s) or preview slot(s) are missing, orphaned or out of sync\n')
@@ -143,7 +149,9 @@ if failures:
     print('For a CaptureSlot: re-run `mise run store:capture`, or restore the slot')
     print('name in mise-tasks/store/capture if it was renamed there.')
     print('For a FROZEN / UNSYNCED / STALE-LINK preview slot: run')
-    print('`mise run store:screenshots sync` and commit the links.')
+    print('`mise run store:screenshots sync` and commit the links. For UNMAPPED:')
+    print('add the MAP row, or remove the slot (`mise run store:screenshots clean`')
+    print('only removes links that MAP still names).')
     sys.exit(1)
 
 total = len(rows) + len(capture_rows)

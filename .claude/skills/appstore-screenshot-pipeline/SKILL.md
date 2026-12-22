@@ -84,7 +84,7 @@ mise run store:screenshots clean [--app sudoku|minesweeper|all]   # remove the s
 | Gate | Fails when |
 |---|---|
 | `mise run scan:store_frame_drift` | A baseline or capture that feeds a frame changed, and not every frame it feeds was regenerated in the same PR |
-| `mise run scan:store_baseline_orphans` | A mapped baseline is missing, or no test function records it any more; or a preview slot is a regular file, missing, or a link that does not match `MAP` |
+| `mise run scan:store_baseline_orphans` | A mapped baseline is missing, or no test function records it any more; or a preview slot is a regular file, missing, a link that does not match `MAP`, or has no `MAP` row |
 
 ## Adding or changing a slot
 

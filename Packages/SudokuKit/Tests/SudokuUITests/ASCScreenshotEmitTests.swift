@@ -6,11 +6,16 @@
 // These tests WRITE real PNG files under docs/app-store/screenshots/sudoku/…,
 // so they are gated behind `ASC_EMIT_SCREENSHOTS=1`
 // (`.enabled(if: ASCScreenshotEmit.isEnabled)`). A normal `swift test` skips
-// them and never rewrites the committed assets. To regenerate:
+// them. To run it:
 //
 //   ASC_EMIT_SCREENSHOTS=1 swift test \
 //     --package-path Packages/SudokuKit \
 //     --filter ASCScreenshotEmitTests
+//
+// The output lands on the committed preview symlinks (#1109): the run replaces
+// them with regular files, which scan:store_baseline_orphans rejects. Treat it
+// as scratch output, never commit it, and restore the links afterwards with
+// `mise run store:screenshots sync`. Whether this emitter should exist: #1141.
 //
 // Determinism mirrors the existing snapshot suites: no Date.now / RNG; the same
 // seeded view models (BoardViewTests clue strings, DailyHubViewModel fixed-date
