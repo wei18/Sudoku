@@ -57,6 +57,7 @@ struct UITestMacCaptureWindowOriginTests {
             CGRect(x: 1512, y: -400, width: 1920, height: 1080),
         ],
         [CGRect(x: -3000, y: -2000, width: 1920, height: 1080)],
+        [],
     ])
     func windowFrameIntersectsNoScreen(screens: [CGRect]) {
         let origin = UITestMacCaptureWindow.offscreenOrigin(screenFrames: screens)

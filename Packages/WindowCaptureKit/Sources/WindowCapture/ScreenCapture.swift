@@ -11,14 +11,24 @@ struct CaptureTarget {
     let window: SCWindow
     let filter: SCContentFilter
 
-    /// `isOnScreen=false` is what the probe expects; `isActive` reports whether
-    /// the window drew its active appearance as far as the window server knows.
+    /// Whether the window overlaps any active display, by geometry.
+    var overlapsDisplay: Bool {
+        var count: UInt32 = 0
+        _ = CGGetActiveDisplayList(0, nil, &count)
+        var ids = [CGDirectDisplayID](repeating: 0, count: Int(count))
+        _ = CGGetActiveDisplayList(count, &ids, &count)
+        return DisplayGeometry.overlapsAnyDisplay(window.frame, displayBounds: ids.map(CGDisplayBounds))
+    }
+
+    /// `overlapsDisplay=false` is what the probe expects. `isOnScreen` only
+    /// says the window is ordered in; `isActive` reports whether the window
+    /// server considers it active.
     var summary: String {
         let frame = window.frame
         return "window \(window.windowID) of pid \(window.owningApplication?.processID ?? -1) "
             + "(\(window.owningApplication?.bundleIdentifier ?? "?")): "
             + "frame (\(Int(frame.minX)),\(Int(frame.minY))) \(Int(frame.width))x\(Int(frame.height)) pt, "
-            + "isOnScreen=\(window.isOnScreen), isActive=\(window.isActive), "
+            + "overlapsDisplay=\(overlapsDisplay), isOnScreen=\(window.isOnScreen), isActive=\(window.isActive), "
             + "pointPixelScale=\(filter.pointPixelScale)"
     }
 }

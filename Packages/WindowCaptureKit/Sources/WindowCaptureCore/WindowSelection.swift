@@ -27,7 +27,9 @@ public enum WindowSelection {
 
     /// The only apps the tool captures. Once the owner grants Screen Recording,
     /// any local process could run the bundle; this keeps it from writing other
-    /// apps' windows (a browser, a password manager) to disk.
+    /// apps' windows (a browser, a password manager) to disk. Compiled in on
+    /// purpose, never read from input; add a new game here and in
+    /// `app_bundle_for` (`mise-tasks/lib/sim-app.sh`).
     public static let allowedBundleIdentifiers: Set<String> = ["com.wei18.sudoku", "com.wei18.minesweeper"]
 
     /// Index in `windows` of the largest normal-layer window owned by `pid`;

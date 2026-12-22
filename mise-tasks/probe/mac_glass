@@ -35,7 +35,7 @@ cd "$REPO_ROOT"
 # shellcheck source=../lib/sim-app.sh
 source "$REPO_ROOT/mise-tasks/lib/sim-app.sh"
 
-MODE="${usage_mode:?mode is required: prepare, reference or capture}"
+MODE="${usage_mode:?mode is required: prepare, window-check, reference or capture}"
 APP="${usage_app:-all}"
 
 OUT_ROOT="$REPO_ROOT/build/mac-glass-probe"
@@ -46,6 +46,7 @@ P3_PROFILE="/System/Library/ColorSync/Profiles/Display P3.icc"
 LAUNCH_TIMEOUT=60
 SETTLE_SECONDS=5
 SIGN_IDENTITY="${GLASS_PROBE_SIGN_IDENTITY:-Apple Development}"
+SIGN_HASH=""
 MAX_LOAD="$(( $(sysctl -n hw.ncpu) * 2 ))"
 
 if [ "$APP" = "all" ]; then APPS="sudoku minesweeper"; else APPS="$APP"; fi
@@ -87,7 +88,8 @@ quit_app() {
   if [ -n "$APP_PID" ]; then kill "$APP_PID" 2>/dev/null || true; fi
   APP_PID=""
 }
-trap quit_app EXIT INT TERM
+trap quit_app EXIT
+trap 'quit_app; exit 130' INT TERM
 
 build_capture_bundle() {
   echo "==> swift build window-capture (release)"
@@ -113,17 +115,27 @@ build_capture_bundle() {
 PLIST
   # A stable identity keeps the Screen Recording grant across rebuilds. The
   # bundle-ID allowlist in the tool limits what that grant can capture.
-  echo "==> codesign ($SIGN_IDENTITY) $BUNDLE"
-  codesign --force --sign "$SIGN_IDENTITY" --identifier "$BUNDLE_ID" "$BUNDLE"
+  echo "==> codesign ($SIGN_IDENTITY, $SIGN_HASH) $BUNDLE"
+  codesign --force --sign "$SIGN_HASH" --identifier "$BUNDLE_ID" "$BUNDLE"
   codesign --verify --strict "$BUNDLE"
 }
 
+# Resolves $SIGN_IDENTITY to exactly one valid identity hash: codesign rejects
+# a name that matches several certificates (common right after a renewal).
 require_signing_identity() {
-  if ! security find-identity -v -p codesigning | grep -q "$SIGN_IDENTITY"; then
-    echo "error: no valid code-signing identity matching \"$SIGN_IDENTITY\" (see #1137)." >&2
-    echo "       Renew the Apple Development certificate in Xcode > Settings > Accounts, then re-run prepare." >&2
-    exit 1
-  fi
+  local hashes
+  hashes="$(security find-identity -v -p codesigning | awk -v n="$SIGN_IDENTITY" 'index($0, n) {print $2}')"
+  case "$(echo "$hashes" | grep -c .)" in
+    0)
+      echo "error: no valid code-signing identity matching \"$SIGN_IDENTITY\" (see #1137)." >&2
+      echo "       Renew the Apple Development certificate in Xcode > Settings > Accounts, then re-run prepare." >&2
+      exit 1 ;;
+    1) SIGN_HASH="$hashes" ;;
+    *)
+      echo "error: several valid identities match \"$SIGN_IDENTITY\"; set GLASS_PROBE_SIGN_IDENTITY to one of:" >&2
+      security find-identity -v -p codesigning | awk -v n="$SIGN_IDENTITY" 'index($0, n)' >&2
+      exit 1 ;;
+  esac
 }
 
 # Debug Mac build with normal automatic signing. Entitlements must stay: an
@@ -168,15 +180,68 @@ run_bundle() {
   return "$code"
 }
 
-# Compares two PNGs pixel for pixel with the repo's one comparator, after
-# tagging both as Display P3 (the comparator reads raw RGB values).
+# Compares two PNGs with the repo's one comparator. The comparator reads raw
+# RGB values, so both files are first converted to Display P3 (`sips -m`
+# converts pixels; the capture is already P3, so only the reference changes).
+# One whole-image region makes it report the differing-pixel count and the
+# largest channel delta instead of only a pass/fail. It drops alpha, so the
+# transparent window corners can show up as differences.
+# Returns 0 when compared (equal or not), 1 when no comparison was produced.
 compare_pngs() {
   local label="$1" reference="$2" capture="$3" dir="$4"
   local ref_p3="$dir/$label-reference-p3.png" cap_p3="$dir/$label-capture-p3.png"
+  echo "    [$label] profiles: reference $(sips -g profile "$reference" | awk -F': ' '/profile/{print $2}')," \
+    "capture $(sips -g profile "$capture" | awk -F': ' '/profile/{print $2}')"
   sips -m "$P3_PROFILE" "$reference" --out "$ref_p3" >/dev/null
   sips -m "$P3_PROFILE" "$capture" --out "$cap_p3" >/dev/null
-  echo "    [$label] exact:"
-  python3 scripts/compare_capture.py "$ref_p3" "$cap_p3" --json "$dir/$label-exact.json" | sed 's/^/      /' || true
+  local size; size="$(sips -g pixelWidth -g pixelHeight "$cap_p3" | awk '/pixel/{print $2}' | paste -sd, -)"
+  local code=0
+  python3 scripts/compare_capture.py "$ref_p3" "$cap_p3" --regions "[[0,0,$size]]" --max-delta 0 --max-px 0 \
+    --json "$dir/$label-compare.json" >"$dir/$label-compare.log" 2>&1 || code=$?
+  sed 's/^/      /' "$dir/$label-compare.log"
+  [ "$code" -le 1 ]
+}
+
+require_built_apps() {
+  for app in $APPS; do
+    if [ ! -d "$(app_path_for "$app")" ]; then
+      echo "error: $(app_path_for "$app") is missing; run: mise run probe:mac_glass prepare" >&2
+      exit 1
+    fi
+  done
+}
+
+# Prints the frontmost app and the app's normal-layer windows from the window
+# list (bounds need no Screen Recording consent). `overlaps` is the geometry
+# test against every screen; `kCGWindowIsOnscreen` only means "ordered in".
+window_report() {
+  osascript -l JavaScript - "$1" <<'JXA'
+ObjC.import('CoreGraphics'); ObjC.import('AppKit');
+function run(argv) {
+  const pid = parseInt(argv[0], 10);
+  const all = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionAll, 0)));
+  const front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
+  // NSScreen frames are bottom-left based; window bounds are top-left based.
+  const primaryHeight = $.NSScreen.screens.objectAtIndex(0).frame.size.height;
+  const rects = $.NSScreen.screens.js.map(s => {
+    const f = s.frame;
+    return { x: f.origin.x, y: primaryHeight - f.origin.y - f.size.height, w: f.size.width, h: f.size.height };
+  });
+  const lines = ['frontmost=' + front.bundleIdentifier.js];
+  all.filter(w => w.kCGWindowOwnerPID === pid && w.kCGWindowLayer === 0).forEach(w => {
+    const b = w.kCGWindowBounds;
+    const overlaps = rects.some(r => b.X < r.x + r.w && r.x < b.X + b.Width && b.Y < r.y + r.h && r.y < b.Y + b.Height);
+    lines.push('window ' + w.kCGWindowNumber + ' overlaps=' + (overlaps ? 1 : 0)
+      + ' orderedIn=' + (w.kCGWindowIsOnscreen ? 1 : 0)
+      + ' bounds=' + b.X + ',' + b.Y + ' ' + b.Width + 'x' + b.Height);
+  });
+  return lines.join('\n');
+}
+JXA
+}
+
+frontmost_bundle() {
+  osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.frontmostApplication.bundleIdentifier.js'
 }
 
 mkdir -p "$OUT_ROOT"
@@ -189,43 +254,9 @@ prepare)
   build_capture_bundle
   for app in $APPS; do build_debug_app "$app"; done
   echo "==> prepared. Bundle to grant Screen Recording to: $BUNDLE"
-  exit 0
   ;;
-esac
-
-for app in $APPS; do
-  if [ ! -d "$(app_path_for "$app")" ]; then
-    echo "error: $(app_path_for "$app") is missing; run: mise run probe:mac_glass prepare" >&2
-    exit 1
-  fi
-done
-
-# Prints the app's on-screen windows and the frontmost app, from the window
-# list; window bounds need no Screen Recording consent.
-window_report() {
-  osascript -l JavaScript - "$1" <<'JXA'
-ObjC.import('CoreGraphics'); ObjC.import('AppKit');
-function run(argv) {
-  const pid = parseInt(argv[0], 10);
-  const all = ObjC.deepUnwrap(ObjC.castRefToObject($.CGWindowListCopyWindowInfo($.kCGWindowListOptionAll, 0)));
-  const front = $.NSWorkspace.sharedWorkspace.frontmostApplication;
-  const lines = ['frontmost=' + front.bundleIdentifier.js];
-  all.filter(w => w.kCGWindowOwnerPID === pid && w.kCGWindowLayer === 0).forEach(w => {
-    const b = w.kCGWindowBounds;
-    lines.push('window ' + w.kCGWindowNumber + ' onscreen=' + (w.kCGWindowIsOnscreen ? 1 : 0)
-      + ' bounds=' + b.X + ',' + b.Y + ' ' + b.Width + 'x' + b.Height);
-  });
-  return lines.join('\n');
-}
-JXA
-}
-
-frontmost_bundle() {
-  osascript -l JavaScript -e 'ObjC.import("AppKit"); $.NSWorkspace.sharedWorkspace.frontmostApplication.bundleIdentifier.js'
-}
-
-case "$MODE" in
 window-check)
+  require_built_apps
   failed=0
   for app in $APPS; do
     before="$(frontmost_bundle)"
@@ -242,7 +273,7 @@ window-check)
     echo "$report" | sed 's/^/    /'
     if ! echo "$report" | grep -q "^window "; then
       echo "error: $app has no normal-layer window" >&2; failed=1
-    elif echo "$report" | grep -q "onscreen=1"; then
+    elif echo "$report" | grep -q "overlaps=1"; then
       echo "error: a $app window is on screen; the off-screen placement failed" >&2; failed=1
     fi
     if [ "$(echo "$report" | sed -n 's/^frontmost=//p')" != "$before" ]; then
@@ -253,6 +284,7 @@ window-check)
   exit "$failed"
   ;;
 reference)
+  require_built_apps
   for app in $APPS; do
     mkdir -p "$OUT_ROOT/reference"
     background="$OUT_ROOT/reference/$app-background.png"
@@ -280,6 +312,7 @@ reference)
   done
   ;;
 capture)
+  require_built_apps
   if [ ! -d "$BUNDLE" ]; then
     echo "error: $BUNDLE is missing; run: mise run probe:mac_glass prepare" >&2
     exit 1
@@ -294,18 +327,14 @@ capture)
     # shellcheck disable=SC2046
     launch_app "$app" -g "$(app_path_for "$app")" --args $(launch_args_for "$app") -uitest-mac-capture-window offscreen
     code=0
+    # The tool waits for the window itself and exits 5 if it overlaps a screen.
     run_bundle "$out/capture.log" capture "$APP_PID" "$out" || code=$?
     quit_app
     [ "$code" -eq 0 ] || exit "$code"
-    if ! grep -q "isOnScreen=false" "$out/capture.log"; then
-      echo "error: the $app window was on screen when it was captured; the off-screen placement failed" >&2
-      failed=1
-      continue
-    fi
     for state in background active; do
       ref="$OUT_ROOT/reference/$app-$state.png"
       if [ -f "$ref" ]; then
-        compare_pngs "$state" "$ref" "$out/capture-1.png" "$out"
+        compare_pngs "$state" "$ref" "$out/capture-1.png" "$out" || failed=1
       else
         echo "    no $state reference at $ref; run the reference mode first"
       fi

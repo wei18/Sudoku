@@ -11,7 +11,8 @@
 // activates an app; `SCContentFilter(desktopIndependentWindow:)` captures a
 // window wherever it is, including off screen (WWDC22 10155).
 //
-// Exit codes: 0 ok, 2 usage, 3 consent missing or alert pending, 4 failure.
+// Exit codes: 0 ok, 2 usage, 3 consent missing or alert pending, 4 failure,
+// 5 the window is on screen (the off-screen placement failed).
 // When `WINDOW_CAPTURE_STATUS_FILE` is set, the code is also written there,
 // because `open` (which launches the bundle so the grant belongs to it) does
 // not pass the exit code back.
@@ -22,8 +23,11 @@ internal import WindowCaptureCore
 
 @main
 enum WindowCaptureMain {
-    /// How long the window list may take before an unanswered alert is assumed.
-    static let windowListTimeout = 15
+    /// How long finding the window and the first screenshot may take before
+    /// an unanswered alert is assumed. Covers the window-lookup retries.
+    static let windowListTimeout = 45
+    /// Window-lookup attempts, one second apart, while the app finishes launching.
+    static let maxWindowLookups = 20
     /// Captures taken while waiting for two identical frames in a row.
     static let maxSettleCaptures = 15
 
@@ -84,10 +88,16 @@ enum WindowCaptureMain {
         }
         do {
             try FileManager.default.createDirectory(atPath: outDir, withIntermediateDirectories: true)
-            let target = try await ScreenCapture.window(ofPid: pid)
-            watchdog.cancel()
+            let target = try await findWindow(pid: pid)
             print(target.summary)
+            guard !target.overlapsDisplay else {
+                watchdog.cancel()
+                printError("error: the window is on screen; the off-screen placement failed. Nothing was captured.")
+                return 5
+            }
+            // The first screenshot is the other call a pending alert can hold.
             var previous = try PNGFile.encode(try await ScreenCapture.screenshot(of: target))
+            watchdog.cancel()
             var settled = false
             for attempt in 2...maxSettleCaptures {
                 try await Task.sleep(for: .seconds(1))
@@ -109,6 +119,7 @@ enum WindowCaptureMain {
                 try frame.data.write(to: URL(fileURLWithPath: (outDir as NSString).appendingPathComponent(name)))
                 print("\(name) \(frame.width)x\(frame.height) sha256=\(PNGFile.sha256(frame.data))")
             }
+            print("capture-2 and capture-3 identical to capture-1: \(frames.allSatisfy { $0.data == frames[0].data })")
             guard settled else {
                 printError("error: the window did not settle within \(maxSettleCaptures) captures (still animating?)")
                 return 4
@@ -118,6 +129,19 @@ enum WindowCaptureMain {
             watchdog.cancel()
             printError("error: capture failed: \(error)")
             return 4
+        }
+    }
+
+    /// Retries while the app has not created its window yet.
+    static func findWindow(pid: Int32) async throws -> CaptureTarget {
+        var attempt = 1
+        while true {
+            do {
+                return try await ScreenCapture.window(ofPid: pid)
+            } catch WindowSelectionError.noWindow where attempt < maxWindowLookups {
+                attempt += 1
+                try await Task.sleep(for: .seconds(1))
+            }
         }
     }
 
