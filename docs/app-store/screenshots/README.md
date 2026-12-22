@@ -2,7 +2,8 @@
 
 This tree is a preview of the store storyline. It is never uploaded.
 
-- The PNG files committed here today are placeholders: regular files, many with identical bytes. They do not show the real screens.
+- Every slot is a symlink to its mapped baseline (`sync` output). A slot must never be a regular file: `scan:store_baseline_orphans` fails on a regular file, a missing link, a link that no longer matches `MAP`, or a slot with no `MAP` row (#1109).
+- A link shows its baseline as it is today. The iPad and Mac `03-board` slots still point at snapshot baselines, which cannot render Liquid Glass (#1054). Those previews show no glass and are not what the app looks like.
 - The screenshots that go to App Store Connect are in [`../screenshots-ascspec/`](../screenshots-ascspec/), built by `mise run store:screenshots build-ascspec`.
 - The full procedure (capture, build, check, upload) is in `.claude/skills/appstore-screenshot-pipeline/SKILL.md`.
 

@@ -76,14 +76,15 @@ mise run store:screenshots clean [--app sudoku|minesweeper|all]   # remove the s
 
 - The mapping is the `MAP` array in `mise-tasks/store/screenshots`. It holds light-mode, `en` slots only.
 - `sync` skips a slot whose baseline is missing and reports it. That is not an error.
-- The PNG files committed in `docs/app-store/screenshots/` today are placeholders, not `sync` output: regular files, many with identical bytes. Do not use them as evidence of what a screen looks like. Run `sync` to replace them with links.
+- Every slot in `docs/app-store/screenshots/` is a committed symlink (`sync` output). `scan:store_baseline_orphans` fails in CI when a slot is a regular file, is missing, or points somewhere other than its `MAP` row (#1109). After changing `MAP`, run `sync` and commit the links.
+- The iPad and Mac `03-board` previews link to snapshot baselines without Liquid Glass (#1054). Do not use them as evidence of what the board looks like.
 
 ## Gates (CI, `lint.yml`)
 
 | Gate | Fails when |
 |---|---|
 | `mise run scan:store_frame_drift` | A baseline or capture that feeds a frame changed, and not every frame it feeds was regenerated in the same PR |
-| `mise run scan:store_baseline_orphans` | A mapped baseline is missing, or no test function records it any more |
+| `mise run scan:store_baseline_orphans` | A mapped baseline is missing, or no test function records it any more; or a preview slot is a regular file, missing, a link that does not match `MAP`, or has no `MAP` row |
 
 ## Adding or changing a slot
 

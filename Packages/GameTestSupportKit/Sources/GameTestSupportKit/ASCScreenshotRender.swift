@@ -32,7 +32,8 @@
 // Test-only / additive: this path does NOT touch production rendering and does
 // NOT use snapshot baselines (no record/diff). It writes REAL PNG files under
 // docs/app-store/screenshots/ — gated behind `ASC_EMIT_SCREENSHOTS=1` so a normal
-// `swift test` never rewrites the committed assets.
+// `swift test` never touches that tree. Those paths are committed preview
+// symlinks (#1109); emitted files are scratch output, never committed (#1141).
 //
 // #750: shared by SudokuUITests + MinesweeperUITests (previously two
 // byte-drifting copies, see #713). Nothing here names a Sudoku/Minesweeper
@@ -157,7 +158,10 @@ public func emitASCScreenshot<V: SwiftUI.View>(
         .appendingPathComponent(locale, isDirectory: true)
     try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
     let outURL = outDir.appendingPathComponent("\(slot).png", isDirectory: false)
-    try pngData.write(to: outURL)
+    // `.atomic` renames a temp file over the slot, replacing the preview
+    // symlink instead of writing through it into the snapshot baseline it
+    // points at (#1109). The orphan gate then fails on the regular file.
+    try pngData.write(to: outURL, options: .atomic)
     return outURL
 }
 
