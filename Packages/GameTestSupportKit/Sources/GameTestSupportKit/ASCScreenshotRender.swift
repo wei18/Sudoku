@@ -157,7 +157,10 @@ public func emitASCScreenshot<V: SwiftUI.View>(
         .appendingPathComponent(locale, isDirectory: true)
     try FileManager.default.createDirectory(at: outDir, withIntermediateDirectories: true)
     let outURL = outDir.appendingPathComponent("\(slot).png", isDirectory: false)
-    try pngData.write(to: outURL)
+    // `.atomic` renames a temp file over the slot, replacing the preview
+    // symlink instead of writing through it into the snapshot baseline it
+    // points at (#1109). The orphan gate then fails on the regular file.
+    try pngData.write(to: outURL, options: .atomic)
     return outURL
 }
 
