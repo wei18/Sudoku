@@ -2,38 +2,29 @@
 #MISE description="Self-test for #1134: commits from a linked worktree with lefthook absent from PATH, through a hook that lefthook installs from lefthook.yml, and fails if the index ends up with entries nobody staged. Pure bash + git + the mise-pinned lefthook; no simulator."
 #USAGE flag "--config <path>" help="lefthook.yml to install the hook from (default: this repo's lefthook.yml)"
 #
-# Why this exists:
-#   When lefthook is not on PATH, the hook that `lefthook install` generates
-#   walks a fallback chain that ends at `mint run csjones/lefthook-plugin`.
-#   Mint clones that package while the hook's GIT_INDEX_FILE is still
-#   exported, so the clone's checkout overwrites the committing worktree's
-#   index with the plugin's files (#1134). The fix is the `rc:` script that
-#   lefthook.yml names: it resolves lefthook through mise, or stops the
-#   commit with a message, before the hook reaches that chain.
-#
-#   This harness builds a disposable repo with a linked worktree, installs
-#   the hook from the given lefthook.yml with the mise-pinned lefthook, puts
-#   a fake `mint` on PATH that does what the real one does to the index (a
-#   `git clone` under the hook's environment), removes lefthook from PATH,
-#   and commits from the worktree in two cases:
+# What it does (the mechanism is in scripts/lefthook-rc.sh):
+#   Builds a disposable repo with a linked worktree, installs the hook from
+#   the given lefthook.yml with the mise-pinned lefthook, puts a fake `mint`
+#   on PATH that runs `git clone` under the hook's environment, removes
+#   lefthook from PATH, and commits from the worktree in two cases:
 #
 #     1. mise config not trusted, so mise cannot resolve lefthook either:
-#        the commit must fail with a message naming lefthook, and the
-#        index must be exactly what was staged.
+#        the commit must stop with the rc's message, and the index must be
+#        exactly what was staged.
 #     2. mise config trusted: lefthook must run (resolved through mise),
 #        the commit must succeed, and the worktree must be clean after.
 #
 #   In both cases the fake mint must never run.
 #
-# Expected result against the current lefthook.yml: both cases PASS, exit 0.
+# Expected result against the current lefthook.yml: all checks PASS, exit 0.
 # Run with --config pointing at a pre-#1134 lefthook.yml (no `rc:`) to see
-# case 1 FAIL with the clobbered index — that regression is what this
-# harness exists to catch.
+# the checks FAIL with the clobbered index.
 #
 set -euo pipefail
 
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 CONFIG="$REPO_ROOT/lefthook.yml"
+RC_SCRIPT="scripts/lefthook-rc.sh"
 
 while [[ $# -gt 0 ]]; do
   case "$1" in
@@ -45,7 +36,7 @@ done
 
 case "$CONFIG" in
   /*) : ;;
-  *) CONFIG="$PWD/$CONFIG" ;;
+  *) CONFIG="$REPO_ROOT/$CONFIG" ;;
 esac
 if [[ ! -f "$CONFIG" ]]; then
   echo "ERROR [test/lefthook_resolution]: config not found at $CONFIG" >&2
@@ -54,9 +45,15 @@ fi
 
 # The lefthook this repo pins, used only to install the hook. The commits
 # below never see it on PATH.
-INSTALLER="$(cd "$REPO_ROOT" && mise which lefthook)"
+INSTALLER="$(cd "$REPO_ROOT" && mise which lefthook)" || {
+  echo "ERROR [test/lefthook_resolution]: \`mise which lefthook\` failed in $REPO_ROOT (run \`mise trust && mise install\`)." >&2
+  exit 1
+}
 MISE_BIN="$(command -v mise)"
-LEFTHOOK_PIN_LINE="$(grep -E '^"aqua:evilmartians/lefthook"' "$REPO_ROOT/.mise.toml")"
+LEFTHOOK_PIN_LINE="$(grep -E '^"aqua:evilmartians/lefthook"' "$REPO_ROOT/.mise.toml")" || {
+  echo "ERROR [test/lefthook_resolution]: no \"aqua:evilmartians/lefthook\" pin in .mise.toml — harness needs updating." >&2
+  exit 1
+}
 
 TMP="$(mktemp -d "${TMPDIR:-/tmp}/lefthook-resolution-harness.XXXXXX")"
 # Resolve symlinks (/var -> /private/var on macOS) so paths compare equal.
@@ -71,6 +68,8 @@ new_repo() {
   git -C "$1" config user.name "Lefthook Resolution Harness"
   git -C "$1" config user.email "harness@example.invalid"
   git -C "$1" config commit.gpgsign false
+  # Keep `lefthook install` inside this repo even if a global hooksPath is set.
+  git -C "$1" config core.hooksPath "$1/.git/hooks"
 }
 
 # ── The "other repository" whose files must never reach our index ────────────
@@ -86,11 +85,9 @@ git -C "$FOREIGN" commit -q -m "foreign"
 MAIN="$TMP/main"
 new_repo "$MAIN"
 cp "$CONFIG" "$MAIN/lefthook.yml"
-RC_PATH="$(sed -nE 's/^rc:[[:space:]]*"?([^"#[:space:]]+)"?.*/\1/p' "$CONFIG")"
-if [[ -n "$RC_PATH" ]]; then
-  mkdir -p "$MAIN/$(dirname "$RC_PATH")"
-  cp "$REPO_ROOT/$RC_PATH" "$MAIN/$RC_PATH"
-fi
+# Copied unconditionally: a pre-#1134 config never sources it.
+mkdir -p "$MAIN/$(dirname "$RC_SCRIPT")"
+cp "$REPO_ROOT/$RC_SCRIPT" "$MAIN/$RC_SCRIPT"
 printf '[tools]\n%s\n' "$LEFTHOOK_PIN_LINE" >"$MAIN/.mise.toml"
 echo "seed" >"$MAIN/seed.txt"
 git -C "$MAIN" add -A
@@ -127,7 +124,11 @@ commit_from_worktree() {
   git -C "$WT" add "$file"
   git -C "$WT" ls-files -s >"$TMP/staged"
   set +e
-  (cd "$WT" && env -u LEFTHOOK_BIN -u LEFTHOOK -u MISE_TRUSTED_CONFIG_PATHS \
+  # An empty global mise config, so a user-level trusted_config_paths
+  # cannot make case 1 resolvable.
+  : >"$TMP/empty-mise-global.toml"
+  (cd "$WT" && env -u LEFTHOOK_BIN -u LEFTHOOK -u MISE_TRUSTED_CONFIG_PATHS -u MISE_YES \
+    MISE_GLOBAL_CONFIG_FILE="$TMP/empty-mise-global.toml" \
     PATH="$COMMIT_PATH" "$@" git commit -q -m "add $file") >"$TMP/out" 2>&1
   COMMIT_STATUS=$?
   set -e
@@ -158,10 +159,10 @@ else
   fail "case 1: index changed during the commit; it now holds:"
   git -C "$WT" ls-files -s | sed 's/^/          /'
 fi
-if [[ $COMMIT_STATUS -ne 0 ]] && grep -q "lefthook" "$TMP/out"; then
-  pass "case 1: commit stopped with a message naming lefthook"
+if [[ $COMMIT_STATUS -ne 0 ]] && grep -q "^lefthook-rc: " "$TMP/out"; then
+  pass "case 1: commit stopped with the rc's message"
 else
-  fail "case 1: expected a failed commit with a lefthook message; exit $COMMIT_STATUS, output:"
+  fail "case 1: expected a failed commit with the rc's 'lefthook-rc:' message; exit $COMMIT_STATUS, output:"
   sed 's/^/          /' "$TMP/out"
 fi
 git -C "$WT" read-tree HEAD
@@ -169,10 +170,12 @@ rm -f "$WT/case1.txt"
 
 # ── Case 2: mise resolves the pinned lefthook (config trusted) ───────────────
 # The repo's commands (`mise run scan:*`, ...) need tasks this disposable repo
-# does not have, and they are not what this harness tests: exclude them by
-# name so lefthook runs and reports them as skipped.
-COMMAND_NAMES="$(sed -nE 's/^    ([A-Za-z0-9_-]+):[[:space:]]*$/\1/p' "$CONFIG" | paste -sd, -)"
-commit_from_worktree "case2.txt" MISE_TRUSTED_CONFIG_PATHS="$WT" LEFTHOOK_EXCLUDE="$COMMAND_NAMES"
+# does not have, and they are not what this harness tests: skip the whole
+# hook through an untracked lefthook-local.yml. lefthook still starts and
+# prints its banner, which is what case 2 checks.
+printf 'pre-commit:\n  skip: true\n' >"$WT/lefthook-local.yml"
+echo "lefthook-local.yml" >>"$MAIN/.git/info/exclude"
+commit_from_worktree "case2.txt" MISE_TRUSTED_CONFIG_PATHS="$WT"
 check_mint_never_ran "case 2"
 if [[ $COMMIT_STATUS -eq 0 ]] && grep -q "lefthook v" "$TMP/out"; then
   pass "case 2: lefthook ran through mise and the commit succeeded"
