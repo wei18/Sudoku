@@ -1,6 +1,13 @@
 # Pre-commit hooks. Activated by `lefthook install` (writes .git/hooks/pre-commit).
 # All tools resolved through mise to match CI versions exactly.
 
+# Sourced by every generated hook before it looks for a lefthook binary:
+# resolves lefthook through mise, or stops the commit with a message, instead
+# of the generated fallback chain whose `mint run` step overwrites a
+# worktree's index (#1134). Takes effect once `lefthook install` regenerates
+# the hooks; `mise run test:lefthook_resolution` checks it.
+rc: scripts/lefthook-rc.sh
+
 pre-commit:
   # Serialized per RCA H4 — concurrent `mise exec swiftlint` + `mise exec
   # gitleaks` invocations deadlock on mise's process-level cache lock,
