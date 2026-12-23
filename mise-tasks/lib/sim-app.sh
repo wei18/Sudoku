@@ -54,6 +54,19 @@ check_load_gate() {
   echo "    [$label] load=$load (max=$max_load) OK"
 }
 
+# check_disk_gate <min_free_gb> <label> — fails LOUDLY when the data volume has
+# less than <min_free_gb> GB free (engineering rule: no heavy build under the
+# floor). Prints the free space on the fast path too.
+check_disk_gate() {
+  local min_free="$1" label="$2" free
+  free="$(df -g /System/Volumes/Data | awk 'NR==2{print $4}')"
+  if (( free < min_free )); then
+    echo "error: disk floor: ${free} GB free < ${min_free} GB [$label]" >&2
+    return 1
+  fi
+  echo "    [$label] free=${free}GB (min=${min_free}GB) OK"
+}
+
 # ── Post-build unresolved-xcconfig gate (#863) ──────────────────────────────
 # A hand-created worktree missing gitignored Tuist/*.xcconfig (see
 # .worktreeinclude — the automatic copy only runs for HARNESS-created
