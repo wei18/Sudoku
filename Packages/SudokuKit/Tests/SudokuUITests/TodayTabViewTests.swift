@@ -2,10 +2,9 @@
 // content: `GameAppKit.TodayTabHost` (resume pill) wrapping `DailyHubView`,
 // exactly what `Live+TabRoots.swift` wires for `AppTab.today`.
 //
-// #1020: replaces the retired `HomeViewTests` (HOME is gone; the marketing
-// "01-home" slot now sources from this suite via `ASCScreenshotEmitTests
-// .todayTabView()`) — same iPhone/iPad/Mac + dark + AX5 baseline matrix,
-// scoped down to the surface that actually still exists.
+// #1020: replaces the retired `HomeViewTests` (HOME is gone) — same
+// iPhone/iPad/Mac + dark + AX5 baseline matrix, scoped down to the surface
+// that actually still exists.
 //
 // #1024: `TodayTabHost` no longer owns a banner slot at all — it moved to
 // the shared `tabViewBottomAccessory` (design.md §2.4, `BannerAccessoryView`

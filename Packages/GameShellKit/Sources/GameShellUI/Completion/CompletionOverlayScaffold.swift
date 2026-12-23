@@ -38,7 +38,7 @@ public struct CompletionOverlayScaffold<Card: View>: View {
     @Environment(\.completionReduceMotionOverride) private var reduceMotionOverride
     // #1023: mirrors `completionHeroSkipsReveal` — the panel-rise state below
     // is ALSO onAppear-driven, so it needs the same offline-renderer escape
-    // hatch (snapshot tests / ASC screenshot emitter never fire `.onAppear`).
+    // hatch (snapshot tests never fire `.onAppear`).
     @Environment(\.completionHeroSkipsReveal) private var skipsReveal
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
 

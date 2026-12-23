@@ -237,8 +237,8 @@ let testTargets: [Target] = [
             // which `AudioEvent` (+ haptic) each MS action fires.
             .product(name: "GameAudio", package: "GameAudioKit"),
             .product(name: "GameAudioTesting", package: "GameAudioKit"),
-            // #750: ASCScreenshotEmitTests draws ASCProfile / emitASCScreenshot
-            // from the shared package instead of a forked local copy.
+            // `makeOffscreenTestWindow` (#1103) and `renderedPreference` /
+            // `settleLayout` (#1121) come from the shared package.
             .product(name: "GameTestSupportKit", package: "GameTestSupportKit"),
             // #1021 Phase D: ProgressScreenTests names `ProgressScreen` /
             // `GameRootViewModel` directly — a transitive re-export through
@@ -313,8 +313,8 @@ let package = Package(
         // in MinesweeperUI. Transitive via swift-snapshot-testing (1.9.0);
         // promoted to direct dep. `from: "1.9.0"` matches resolved — no churn.
         .package(url: "https://github.com/pointfreeco/xctest-dynamic-overlay", from: "1.9.0"),
-        // #750: shared ASC-screenshot render machinery (test-only), consumed by
-        // MinesweeperUITests. See `docs/foundations.md` for the extraction rationale.
+        // Shared test-only AppKit helpers (#1103, #1121), consumed by
+        // MinesweeperUITests only.
         .package(name: "GameTestSupportKit", path: "../GameTestSupportKit"),
     ],
     targets: productionTargets + testTargets,

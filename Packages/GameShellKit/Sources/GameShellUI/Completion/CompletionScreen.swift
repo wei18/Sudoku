@@ -225,8 +225,8 @@ public struct CompletionScreen: View {
         // (e.g. a theme/locale environment change while the screen is up).
         // NOTE: `.onAppear` does not fire on an off-screen `NSHostingView`
         // that's never added to a real window (confirmed empirically) — the
-        // snapshot-test / ASC-screenshot harnesses render exactly that way,
-        // so they rely on `completionHeroSkipsReveal` below rather than this
+        // snapshot-test harness renders exactly that way,
+        // so it relies on `completionHeroSkipsReveal` below rather than this
         // callback ever running.
         .onAppear { heroRevealed = true }
     }
@@ -272,7 +272,7 @@ public extension EnvironmentValues {
     /// `bannerSlotLoadingPreview`, #732): `CompletionScreen`'s hero-reveal
     /// animation is driven by `.onAppear`, which never fires on an
     /// `NSHostingView` that isn't attached to a real window — exactly how
-    /// the snapshot-test harness and the ASC screenshot emitter render a
+    /// the snapshot-test harness renders a
     /// view for a single synchronous capture. Without this seam those
     /// captures show a permanently blank hero (the pre-reveal opacity-0
     /// state), not a "needs a longer wait" issue — waiting does not help,

@@ -1,6 +1,8 @@
 # App Store Screenshot Generation — Task Spec (handoff)
 
 > **Historical record.** This headless-capture approach was not pursued. Store screenshots are built by `mise run store:screenshots build-ascspec`; see `.claude/skills/appstore-screenshot-pipeline/SKILL.md`.
+>
+> **Removed (#1141, 2026-12-23).** The emit path this spec describes no longer exists: `ASCScreenshotRender.swift`, `ASCProfile`, `emitASCScreenshot`, both `ASCScreenshotEmitTests` suites and the `ASC_EMIT_SCREENSHOTS` gate were deleted. It never produced a usable frame. The commands in §5 no longer run. The rest of this file is kept unchanged as history.
 
 > ## STATUS: DEFERRED (2026-06-06)
 > Headless emit was attempted THREE ways under `swift test`, all failed to render
