@@ -31,7 +31,7 @@ extension MinesweeperDailyHubViewModel {
     /// `SudokuUI.DailyHubViewModel.setPhase2PendingForTesting`. Needed
     /// because `setStateForTesting` above bypasses `bootstrap()` entirely
     /// and leaves `isPhase2Pending` at its default `true` — every existing
-    /// snapshot/ASC-screenshot fixture built via `setStateForTesting` now
+    /// snapshot fixture built via `setStateForTesting` now
     /// calls this with `false` to keep representing the SETTLED loaded
     /// state, not a mid-fetch one. Production never calls this.
     func setPhase2PendingForTesting(_ isPending: Bool) {

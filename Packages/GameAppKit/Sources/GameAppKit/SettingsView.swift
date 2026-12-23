@@ -171,12 +171,11 @@ public struct SettingsView: View {
             // site directly with `#if os(iOS)` was tried and reverted: the
             // iPhone snapshots in Sudoku's `SettingsViewTests` render this
             // same view on a macOS host (`#if canImport(AppKit)` gated), so a
-            // compile-time check
-            // here can't tell "really building for macOS" apart from
-            // "rendering iOS content on a macOS test host" and would wrongly
-            // strip the section from the iPhone renders too. Gating the VALUE
-            // at the one real production call site keeps every
-            // direct-construction test caller in control of its own
+            // compile-time check here can't tell "really building for
+            // macOS" apart from "rendering iOS content on a macOS test host"
+            // and would wrongly strip the section from the iPhone renders too.
+            // Gating the VALUE at the one real production call site keeps
+            // every direct-construction test caller in control of its own
             // `monetizationController` arg.
             purchases: {
                 if let controller = monetizationController {

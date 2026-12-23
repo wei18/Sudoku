@@ -14,7 +14,11 @@ struct OffscreenTestWindowTests {
     func notReleasedWhenClosed() {
         let window = makeOffscreenTestWindow(size: CGSize(width: 120, height: 80))
         #expect(window.isReleasedWhenClosed == false)
-        window.close()
+        // Closing a release-when-closed window would crash the test runner
+        // (#1103) before the failed expectation above is reported.
+        if !window.isReleasedWhenClosed {
+            window.close()
+        }
     }
 
     @Test("content rect has the requested size and the window is never shown")

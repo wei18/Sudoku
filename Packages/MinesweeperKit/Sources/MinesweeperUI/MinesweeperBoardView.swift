@@ -191,7 +191,7 @@ public struct MinesweeperBoardView: View {
     private let fetchStreakAdvance: (@MainActor () async -> CompletionStreakAdvance?)?
     // #796: the store backing the tap-mode toggle's seed/persist round trip
     // (#720 G3). Defaults `.standard` so every production call site compiles
-    // and behaves unchanged; snapshot/ASC-screenshot tests MUST pass an
+    // and behaves unchanged; snapshot tests MUST pass an
     // isolated `UserDefaults(suiteName:)` instead — the swiftpm test host's
     // shared `.standard` domain otherwise leaks a prior run's `tapMode` key
     // into deterministic recordings (found during #786's re-record).

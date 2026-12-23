@@ -58,9 +58,9 @@ let gameAudioTestingDep: Target.Dependency = .product(name: "GameAudioTesting", 
 // the zero-dep GameShellUI). SudokuUI's `RootViewModel` is now a typealias over
 // `GameRootViewModel<AppRoute>`.
 let gameAppDep: Target.Dependency = .product(name: "GameAppKit", package: "GameAppKit")
-// #750: shared test-only AppKit helpers (offscreen test window, rendered
-// preference probe). Wired into the UITests target's dependency list, never a
-// production target.
+// Shared test-only AppKit helpers (offscreen test window #1103, rendered
+// preference probe #1121). Wired into the UITests target's dependency list,
+// never a production target.
 let gameTestSupportDep: Target.Dependency = .product(name: "GameTestSupportKit", package: "GameTestSupportKit")
 
 // MARK: - Production targets
@@ -263,8 +263,8 @@ let testTargets: [Target] = [
             gameAudioDep,
             gameAudioTestingDep,
             .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
-            // #750: `makeOffscreenTestWindow` / `renderedPreference` come from
-            // the shared package instead of a forked local copy.
+            // `makeOffscreenTestWindow` (#1103) and `renderedPreference` /
+            // `settleLayout` (#1121) come from the shared package.
             gameTestSupportDep,
         ] + monetizationTestDeps,
         resources: [.copy("__Snapshots__")],
@@ -385,8 +385,8 @@ let package = Package(
         // Noop/Live conformers + GameAudioTesting fakes). Leaf sibling package;
         // SettingsKit already depends on it for `AudioSettingsModel`.
         .package(name: "GameAudioKit", path: "../GameAudioKit"),
-        // #750: shared ASC-screenshot render machinery (test-only), consumed by
-        // SudokuUITests. See `docs/foundations.md` for the extraction rationale.
+        // Shared test-only AppKit helpers (#1103, #1121), consumed by
+        // SudokuUITests only.
         .package(name: "GameTestSupportKit", path: "../GameTestSupportKit"),
     ],
     targets: productionTargets + testTargets,

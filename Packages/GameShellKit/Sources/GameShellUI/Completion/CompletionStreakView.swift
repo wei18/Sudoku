@@ -18,7 +18,7 @@
 // `CompletionOverlayScaffold`'s `panelRevealed`: starts at the PRE-solve
 // state, flips to POST on `.onAppear` (or immediately under
 // `completionHeroSkipsReveal`, the same offline-renderer escape hatch those
-// two views use — headless snapshot/ASC-screenshot captures never fire
+// two views use — headless snapshot captures never fire
 // `.onAppear`, so without it they'd render a permanently pre-advance frame).
 
 public import SwiftUI
