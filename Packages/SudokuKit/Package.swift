@@ -58,9 +58,9 @@ let gameAudioTestingDep: Target.Dependency = .product(name: "GameAudioTesting", 
 // the zero-dep GameShellUI). SudokuUI's `RootViewModel` is now a typealias over
 // `GameRootViewModel<AppRoute>`.
 let gameAppDep: Target.Dependency = .product(name: "GameAppKit", package: "GameAppKit")
-// #750: shared ASC-screenshot render machinery (ASCProfile / emitASCScreenshot),
-// extracted out of the byte-drifted per-app copies. Test-only — wired into the
-// UITests target's dependency list, never a production target.
+// #750: shared test-only AppKit helpers (offscreen test window, rendered
+// preference probe). Wired into the UITests target's dependency list, never a
+// production target.
 let gameTestSupportDep: Target.Dependency = .product(name: "GameTestSupportKit", package: "GameTestSupportKit")
 
 // MARK: - Production targets
@@ -263,8 +263,8 @@ let testTargets: [Target] = [
             gameAudioDep,
             gameAudioTestingDep,
             .product(name: "SnapshotTesting", package: "swift-snapshot-testing"),
-            // #750: ASCScreenshotEmitTests draws ASCProfile / emitASCScreenshot
-            // from the shared package instead of a forked local copy.
+            // #750: `makeOffscreenTestWindow` / `renderedPreference` come from
+            // the shared package instead of a forked local copy.
             gameTestSupportDep,
         ] + monetizationTestDeps,
         resources: [.copy("__Snapshots__")],

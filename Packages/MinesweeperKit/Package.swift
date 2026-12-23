@@ -237,8 +237,8 @@ let testTargets: [Target] = [
             // which `AudioEvent` (+ haptic) each MS action fires.
             .product(name: "GameAudio", package: "GameAudioKit"),
             .product(name: "GameAudioTesting", package: "GameAudioKit"),
-            // #750: ASCScreenshotEmitTests draws ASCProfile / emitASCScreenshot
-            // from the shared package instead of a forked local copy.
+            // #750: `makeOffscreenTestWindow` / `renderedPreference` come from
+            // the shared package instead of a forked local copy.
             .product(name: "GameTestSupportKit", package: "GameTestSupportKit"),
             // #1021 Phase D: ProgressScreenTests names `ProgressScreen` /
             // `GameRootViewModel` directly — a transitive re-export through

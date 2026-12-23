@@ -12,19 +12,16 @@ let swiftSettings: [SwiftSetting] = [
 
 // MARK: - GameTestSupportKit
 //
-// #750: extracted from the byte-drifted SudokuUITests/MinesweeperUITests copies
-// of ASCScreenshotRender.swift (see #713 upkeep finding). Test-only rendering
-// machinery for App Store Connect screenshot emission — AppKit/SwiftUI only,
-// zero dependency on any other Kit, so it is wired into SudokuKit /
-// MinesweeperKit exclusively via their *UITests target dependency lists, never
-// a production target. That keeps it out of the shipped app binaries while
-// still letting both apps consume one implementation instead of forking it.
+// Test-only AppKit/SwiftUI helpers shared by SudokuUITests and
+// MinesweeperUITests: `makeOffscreenTestWindow` (#1103) and
+// `renderedPreference` / `settleLayout` (#1121). Zero dependency on any other
+// Kit, so it is wired into SudokuKit / MinesweeperKit exclusively via their
+// *UITests target dependency lists, never a production target. That keeps it
+// out of the shipped app binaries while still letting both apps consume one
+// implementation instead of forking it (#750).
 //
-// Per-app difference (the `@testable import SudokuUI` / `MinesweeperUI`) never
-// belonged to this file: nothing in it names a Sudoku/Minesweeper-specific
-// type — it is generic over `V: SwiftUI.View` and only calls the per-target
-// `hostingView(...)` helper (still defined per-app in SnapshotConfig.swift,
-// since the size-class/theme wiring hostingView performs IS the per-app seam).
+// Nothing here names a Sudoku/Minesweeper-specific type. The per-app seam,
+// `hostingView(...)`, stays in each target's SnapshotConfig.swift.
 
 let productionTargets: [Target] = [
     .target(name: "GameTestSupportKit", swiftSettings: swiftSettings),
