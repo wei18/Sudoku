@@ -8,6 +8,7 @@
 // `reviewPickerChoices` and `path` are `internal`(-set) on the main class
 // specifically so this file can write/read them.
 
+import MinesweeperEngine
 import MinesweeperPersistence
 
 extension MinesweeperDailyHubViewModel {
@@ -57,11 +58,19 @@ extension MinesweeperDailyHubViewModel {
     }
 
     private func openReview(_ choice: MinesweeperDailyReviewChoice) {
-        // `MinesweeperSavedGameStore.dailyDay(fromRecordName:)` reuses the
-        // exact same day-parse #700's achievement streak already relies on
-        // (puzzleId == recordName for daily records) rather than
-        // re-deriving the day substring here.
-        let day = MinesweeperSavedGameStore.dailyDay(fromRecordName: choice.puzzleId)
-        path.wrappedValue.append(.completion(difficulty: choice.difficulty, mode: .daily, day: day))
+        pushDailyReview(difficulty: choice.difficulty, puzzleId: choice.puzzleId)
+    }
+
+    /// #1130: the one push for reviewing a solved daily, shared by
+    /// `cardTapped` (today's card) and `openReview` (a past week-strip day).
+    /// `internal`, not `private`, because `cardTapped` lives in the main file.
+    /// `MinesweeperSavedGameStore.dailyDay(fromRecordName:)` reuses the
+    /// exact same day-parse #700's achievement streak already relies on
+    /// (puzzleId == recordName for daily records) rather than re-deriving the
+    /// day substring here. Resolving the day from the puzzleId at push time
+    /// keeps the review's page title from drifting past UTC midnight (#1049).
+    func pushDailyReview(difficulty: Difficulty, puzzleId: String) {
+        let day = MinesweeperSavedGameStore.dailyDay(fromRecordName: puzzleId)
+        path.wrappedValue.append(.completion(difficulty: difficulty, mode: .daily, day: day))
     }
 }

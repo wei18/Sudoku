@@ -47,21 +47,21 @@ import Telemetry
         let factory = LiveRouteFactory()
         var path: [AppRoute] = []
         let binding = Binding<[AppRoute]>(get: { path }, set: { path = $0 })
-        let view = factory.view(for: .completion(difficulty: .beginner, mode: .daily), path: binding)
+        let view = factory.view(for: .completion(difficulty: .beginner, mode: .daily, day: nil), path: binding)
         _ = view
     }
 
     @Test func factoryHandlesAllDifficultyCasesForCompletion() {
         let factory = LiveRouteFactory()
         for difficulty in Difficulty.allCases {
-            let view = factory.view(for: .completion(difficulty: difficulty, mode: .daily))
+            let view = factory.view(for: .completion(difficulty: difficulty, mode: .daily, day: "2026-07-14"))
             _ = view
         }
     }
 
     // #826: the widened `.completion` payload — a PAST day's review (week-strip
     // dot tap) carries its UTC day-string. Sentinel: the factory must construct
-    // for a non-nil `day` exactly as it does for the nil/today default.
+    // for a non-nil `day` exactly as it does for a `nil` one.
     @Test func factoryReturnsViewForPastDayCompletionRoute() {
         let factory = LiveRouteFactory()
         var path: [AppRoute] = []

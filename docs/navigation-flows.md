@@ -64,7 +64,7 @@ one for resume:
 public enum AppRoute: Hashable, Sendable {
     case board(difficulty: Difficulty, seed: UInt64, mode: GameMode)
     case replayDailyBoard(difficulty: Difficulty, seed: UInt64)   // unscored free replay of a failed daily
-    case completion(difficulty: Difficulty, mode: GameMode, day: String? = nil)  // re-view a solved daily (#386); `day` widened by #826 (week-strip past-day review), nil = today
+    case completion(difficulty: Difficulty, mode: GameMode, day: String?)  // re-view a solved daily (#386); `day` widened by #826 (week-strip past-day review), required since #1130; nil = untitled overlay layout (#1049)
     case resumeBoard(recordName: String, mode: GameMode)           // #455 resume from CloudKit save
     case daily
     case practice
