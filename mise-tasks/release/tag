@@ -7,7 +7,7 @@
 #USAGE   choices "ios" "macos" "all"
 #USAGE }
 #USAGE flag "--dry-run" help="Print the tags it would create; create and push nothing"
-#USAGE flag "--rows <file>" help="Read version rows from <file> instead of asking ASC (same format as 'ASCRegister released-versions'). For the self-test and for previewing the tag-creation path."
+#USAGE flag "--rows <file>" help="Read version rows from <file> instead of asking ASC (row format: header of Packages/ASCRegisterKit/Sources/ASCRegister/StoreVersions.swift). For the self-test and for previewing the tag-creation path."
 #
 # Why: the 26 tf/* tags record TestFlight uploads, not what is on sale. Incident
 # response needs "the shipped baseline" as a git ref, and `git log
@@ -24,7 +24,7 @@
 # shipped, so no version is lost between two runs.
 #
 # Safety:
-#   - ASC: GET only (`ASCRegister released-versions`). Never changes ASC state.
+#   - ASC: GET only (`ASCRegister store-versions`). Never changes ASC state.
 #   - git: only ever ADDS release/* tags. Never moves or deletes a tag, never
 #     touches tf/* tags. An existing release tag on a different commit is an
 #     error for a human, not something this task overwrites.
@@ -42,14 +42,18 @@ set -euo pipefail
 REPO_ROOT="$(git rev-parse --show-toplevel)"
 TASK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
-APP="${1:-}"; PLATFORM="${2:-}"; shift 2 || true
+# A git fetch/push with no stored credential must fail, not wait for a
+# password inside the preflight or tf:upload hooks.
+export GIT_TERMINAL_PROMPT=0
+
+APP="${1:-}"; PLATFORM="${2:-}"; shift $(( $# < 2 ? $# : 2 ))
 DRY_RUN=0
 ROWS_FILE=""
 while [[ $# -gt 0 ]]; do
     case "$1" in
         --dry-run) DRY_RUN=1; shift ;;
         --rows) ROWS_FILE="${2:-}"; shift 2 ;;
-        -h|--help) sed -n '2,40p' "$0" | sed 's/^#MISE[^=]*=//; s/^# \{0,1\}//'; exit 0 ;;
+        -h|--help) awk 'NR > 1 && /^[^#]/ { exit } NR > 1' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "error: unknown argument '$1'" >&2; exit 1 ;;
     esac
 done
@@ -75,7 +79,7 @@ fetch_rows() {  # $1=app $2=platform → rows on stdout
         awk -F'\t' -v plat="$2" '$1 == plat' "$ROWS_FILE"
         return
     fi
-    "$BIN" released-versions \
+    "$BIN" store-versions \
         --key "$ASC_KEY_RESOLVED" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER" \
         --app "$1" --platform "$2" --metadata-dir "$REPO_ROOT/docs/app-store/metadata"
 }
@@ -86,11 +90,20 @@ git -C "$REPO_ROOT" fetch --quiet --tags origin 2>/dev/null \
     || echo "warning: could not fetch tags from origin — using local tags only." >&2
 
 # ── Tag one row ─────────────────────────────────────────────────────────────
-tag_row() {  # $1=app; row fields in $plat $version $state $build $version_id
-    local app="$1" tag tf_tag commit existing
+tag_row() {
+    local app="$1" plat="$2" version="$3" state="$4" build="$5" version_id="$6"
+    local tag tf_tag commit existing
     tag="release/${app}-${plat}/${version}"
-    if [[ "$build" == "-" || -z "$build" ]]; then
-        echo "error: $tag: ASC reports $app $plat $version ($state) with no build — cannot find its commit." >&2
+    if [[ "$version" == "-" || -z "$version" ]]; then
+        echo "error: $app $plat: ASC reports a $state version (appStoreVersion $version_id) with no version string." >&2
+        return 1
+    fi
+    if ! git check-ref-format "refs/tags/$tag"; then
+        echo "error: '$tag' is not a valid tag name (version string '$version' from ASC)." >&2
+        return 1
+    fi
+    if [[ ! "$build" =~ ^[0-9]+$ ]]; then
+        echo "error: $tag: ASC reports $app $plat $version ($state) with no numeric build ('$build') — cannot find its commit." >&2
         return 1
     fi
     tf_tag="tf/${app}-${plat}/${build}"
@@ -111,14 +124,19 @@ tag_row() {  # $1=app; row fields in $plat $version $state $build $version_id
         echo "==> [dry-run] would create $tag on ${commit:0:8} ($tf_tag, ASC $state, appStoreVersion $version_id) — no tag created."
         return 0
     fi
-    git -C "$REPO_ROOT" tag -a "$tag" "$commit" -m "$app $plat $version on the App Store (build $build)
+    # Called as `tag_row … || status=1`, so `set -e` is off here: check each
+    # git step explicitly.
+    if ! git -C "$REPO_ROOT" tag -a "$tag" "$commit" -m "$app $plat $version on the App Store (build $build)
 
 ASC appStoreVersion $version_id was $state when this tag was cut.
 Commit taken from $tf_tag, the TestFlight upload of build $build.
-Created by mise run release:tag (#1061)."
+Created by mise run release:tag (#1061)."; then
+        echo "error: could not create $tag." >&2
+        return 1
+    fi
     echo "==> tagged $tag on ${commit:0:8} ($tf_tag)"
     if git -C "$REPO_ROOT" push --quiet origin "refs/tags/$tag" 2>/dev/null; then
-        echo "==> pushed $tag"
+        echo "==> pushed $tag to origin"
     else
         echo "warning: could not push $tag — it exists locally; the next run (or 'git push origin refs/tags/$tag') pushes it." >&2
     fi
@@ -127,13 +145,17 @@ Created by mise run release:tag (#1061)."
 status=0
 for app in "${APPS[@]}"; do
     for plat in "${PLATFORMS[@]}"; do
-        rows="$(fetch_rows "$app" "$plat")"
+        if ! rows="$(fetch_rows "$app" "$plat")"; then
+            echo "error: $app $plat: could not read versions from ASC (see above) — skipped." >&2
+            status=1
+            continue
+        fi
         if [[ -z "$rows" ]]; then
             echo "==> $app $plat: no version has reached the App Store — no release tag (expected until the first release)."
             continue
         fi
         while IFS=$'\t' read -r _ version state build version_id; do
-            tag_row "$app" || status=1
+            tag_row "$app" "$plat" "$version" "$state" "$build" "$version_id" || status=1
         done <<<"$rows"
     done
 done

@@ -98,6 +98,7 @@ done
 # so the tagging needs no separate command to remember. It only adds git
 # tags (ASC stays read-only) and never changes this gate's verdict.
 echo
+echo "==> release tags: adds and pushes git release/* tags for versions on the App Store (git only; ASC untouched)"
 "$REPO_ROOT/mise-tasks/release/tag" "$APP" "$PLATFORM" \
     || echo "warning: release:tag did not tag every on-sale version — see its output above. The preflight verdict below is unaffected." >&2
 
