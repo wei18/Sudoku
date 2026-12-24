@@ -947,6 +947,12 @@ for record in "${EXPORT_RECORDS[@]}"; do
         # never allowed to fail this task. run_whats_new prints its own
         # warning + retry hint on any non-zero outcome.
         run_whats_new "$r_app" "$BUILD_NUMBER" "$BUILD_DIR/${r_app}-${r_plat}-${BUILD_NUMBER}-changelog.md" warn 0 "$r_plat" || true
+        # Release tags (#1061): each real upload also tags whatever version of
+        # this app/platform reached the App Store since the last run, so a
+        # release the owner pressed in the ASC web UI gets its tag without a
+        # separate command. Warn-only, like the tf/* tag: the upload happened.
+        "$REPO_ROOT/mise-tasks/release/tag" "$r_app" "$r_plat" \
+            || echo "warning: release:tag did not tag every on-sale $r_app $r_plat version — see its output above (upload result unaffected)." >&2
     else
         echo "error: TestFlight upload FAILED for $r_app $r_plat (altool exit $code) — see the [${r_app}-${r_plat}] tagged output above." >&2
         FAILED_APPS+=("${r_app}/${r_plat}")

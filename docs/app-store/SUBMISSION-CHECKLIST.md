@@ -217,3 +217,13 @@ Required device classes per Apple (at least one of each required set):
       no API; the preflight cannot check this one).
 - [ ] Build uploaded via TestFlight (`mise run tf:upload <app> <platform> --i-am-sure`).
 - [ ] Diff ASC live page against YAML files after save — ASC silently trims whitespace.
+
+---
+
+## After release
+
+Pressing Release in ASC runs no repo command. The `release/<app>-<platform>/<version>`
+git tag is cut by `mise run release:tag`, which already runs at the end of every
+preflight and after every TestFlight upload. To tag at once, run
+`mise run release:tag all all`. Details and error handling:
+[`release-tags.md`](release-tags.md).

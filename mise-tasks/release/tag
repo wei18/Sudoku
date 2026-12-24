@@ -1,0 +1,140 @@
+#!/usr/bin/env bash
+#MISE description="Tag what reached the App Store (#1061): asks ASC (read-only) which versions of each app/platform are or were on sale, and creates an annotated release/<app>-<platform>/<version> tag on the commit of that build's tf/* upload tag, then pushes it. Nothing on the store → says so and exits 0. Idempotent. Runs automatically at the end of preflight:submission and tf:upload."
+#USAGE arg "<app>" help="App (\"all\" = sudoku + minesweeper)" {
+#USAGE   choices "sudoku" "minesweeper" "all"
+#USAGE }
+#USAGE arg "<platform>" help="Platform (\"all\" = ios + macos)" {
+#USAGE   choices "ios" "macos" "all"
+#USAGE }
+#USAGE flag "--dry-run" help="Print the tags it would create; create and push nothing"
+#USAGE flag "--rows <file>" help="Read version rows from <file> instead of asking ASC (same format as 'ASCRegister released-versions'). For the self-test and for previewing the tag-creation path."
+#
+# Why: the 26 tf/* tags record TestFlight uploads, not what is on sale. Incident
+# response needs "the shipped baseline" as a git ref, and `git log
+# <release tag>..main` as "what is unreleased". See docs/app-store/release-tags.md.
+#
+# How a version maps to a commit:
+#   ASC appStoreVersion (state on sale) → its build's CFBundleVersion
+#   → tf/<app>-<platform>/<build> (tf:upload tags the commit it archived)
+#   → release/<app>-<platform>/<version> on that same commit.
+#
+# Which versions: READY_FOR_SALE / READY_FOR_DISTRIBUTION (on sale now) and
+# REPLACED_WITH_NEW_VERSION / REMOVED_FROM_SALE (was on sale). Including the
+# past states means a run that happens late still tags every version that ever
+# shipped, so no version is lost between two runs.
+#
+# Safety:
+#   - ASC: GET only (`ASCRegister released-versions`). Never changes ASC state.
+#   - git: only ever ADDS release/* tags. Never moves or deletes a tag, never
+#     touches tf/* tags. An existing release tag on a different commit is an
+#     error for a human, not something this task overwrites.
+#   - Push is best-effort: a failed push warns, the local tag stays, and the
+#     next run pushes it.
+#
+# Exit: 0 when every on-sale version has its tag (or nothing is on sale);
+# 1 when a version could not be tagged (no build, no tf/* tag, tag conflict).
+#
+# Usage:
+#   mise run release:tag all all
+#   mise run release:tag sudoku ios --dry-run
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+TASK_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+
+APP="${1:-}"; PLATFORM="${2:-}"; shift 2 || true
+DRY_RUN=0
+ROWS_FILE=""
+while [[ $# -gt 0 ]]; do
+    case "$1" in
+        --dry-run) DRY_RUN=1; shift ;;
+        --rows) ROWS_FILE="${2:-}"; shift 2 ;;
+        -h|--help) sed -n '2,40p' "$0" | sed 's/^#MISE[^=]*=//; s/^# \{0,1\}//'; exit 0 ;;
+        *) echo "error: unknown argument '$1'" >&2; exit 1 ;;
+    esac
+done
+case "$APP" in sudoku) APPS=(sudoku) ;; minesweeper) APPS=(minesweeper) ;; all) APPS=(sudoku minesweeper) ;;
+    *) echo "error: <app> must be sudoku|minesweeper|all" >&2; exit 1 ;; esac
+case "$PLATFORM" in ios) PLATFORMS=(ios) ;; macos) PLATFORMS=(macos) ;; all) PLATFORMS=(ios macos) ;;
+    *) echo "error: <platform> must be ios|macos|all" >&2; exit 1 ;; esac
+if [[ -n "$ROWS_FILE" && ! -f "$ROWS_FILE" ]]; then
+    echo "error: --rows file '$ROWS_FILE' not found" >&2; exit 1
+fi
+
+# ── Version rows: from ASC, or from --rows ──────────────────────────────────
+# Row format (tab-separated): <platform> <version> <state> <build|-> <versionId>
+if [[ -z "$ROWS_FILE" ]]; then
+    # shellcheck source=../lib/asc-creds.sh
+    source "$TASK_DIR/lib/asc-creds.sh"
+    load_asc_creds "$REPO_ROOT"
+    swift build --package-path "$REPO_ROOT/Packages/ASCRegisterKit" >/dev/null
+    BIN="$(swift build --package-path "$REPO_ROOT/Packages/ASCRegisterKit" --show-bin-path)/ASCRegister"
+fi
+fetch_rows() {  # $1=app $2=platform → rows on stdout
+    if [[ -n "$ROWS_FILE" ]]; then
+        awk -F'\t' -v plat="$2" '$1 == plat' "$ROWS_FILE"
+        return
+    fi
+    "$BIN" released-versions \
+        --key "$ASC_KEY_RESOLVED" --key-id "$ASC_KEY_ID" --issuer "$ASC_ISSUER" \
+        --app "$1" --platform "$2" --metadata-dir "$REPO_ROOT/docs/app-store/metadata"
+}
+
+# Pick up tf/* and release/* tags made on another machine. Best-effort: a
+# repo with no reachable origin still tags from what it has locally.
+git -C "$REPO_ROOT" fetch --quiet --tags origin 2>/dev/null \
+    || echo "warning: could not fetch tags from origin — using local tags only." >&2
+
+# ── Tag one row ─────────────────────────────────────────────────────────────
+tag_row() {  # $1=app; row fields in $plat $version $state $build $version_id
+    local app="$1" tag tf_tag commit existing
+    tag="release/${app}-${plat}/${version}"
+    if [[ "$build" == "-" || -z "$build" ]]; then
+        echo "error: $tag: ASC reports $app $plat $version ($state) with no build — cannot find its commit." >&2
+        return 1
+    fi
+    tf_tag="tf/${app}-${plat}/${build}"
+    if ! commit="$(git -C "$REPO_ROOT" rev-parse -q --verify "refs/tags/${tf_tag}^{commit}")"; then
+        echo "error: $tag: build $build has no $tf_tag tag, so its commit is unknown (was it uploaded outside tf:upload?)." >&2
+        echo "       Find the commit, then tag it by hand: git tag -a $tag <commit> -m '...' && git push origin refs/tags/$tag" >&2
+        return 1
+    fi
+    if existing="$(git -C "$REPO_ROOT" rev-parse -q --verify "refs/tags/${tag}^{commit}")"; then
+        if [[ "$existing" == "$commit" ]]; then
+            echo "==> $tag already exists on ${commit:0:8} ($tf_tag) — nothing to do."
+            return 0
+        fi
+        echo "error: $tag exists on ${existing:0:8}, but ASC says $version shipped build $build = ${commit:0:8} ($tf_tag). Not overwriting — resolve by hand." >&2
+        return 1
+    fi
+    if [[ "$DRY_RUN" -eq 1 ]]; then
+        echo "==> [dry-run] would create $tag on ${commit:0:8} ($tf_tag, ASC $state, appStoreVersion $version_id) — no tag created."
+        return 0
+    fi
+    git -C "$REPO_ROOT" tag -a "$tag" "$commit" -m "$app $plat $version on the App Store (build $build)
+
+ASC appStoreVersion $version_id was $state when this tag was cut.
+Commit taken from $tf_tag, the TestFlight upload of build $build.
+Created by mise run release:tag (#1061)."
+    echo "==> tagged $tag on ${commit:0:8} ($tf_tag)"
+    if git -C "$REPO_ROOT" push --quiet origin "refs/tags/$tag" 2>/dev/null; then
+        echo "==> pushed $tag"
+    else
+        echo "warning: could not push $tag — it exists locally; the next run (or 'git push origin refs/tags/$tag') pushes it." >&2
+    fi
+}
+
+status=0
+for app in "${APPS[@]}"; do
+    for plat in "${PLATFORMS[@]}"; do
+        rows="$(fetch_rows "$app" "$plat")"
+        if [[ -z "$rows" ]]; then
+            echo "==> $app $plat: no version has reached the App Store — no release tag (expected until the first release)."
+            continue
+        fi
+        while IFS=$'\t' read -r _ version state build version_id; do
+            tag_row "$app" || status=1
+        done <<<"$rows"
+    done
+done
+exit $status

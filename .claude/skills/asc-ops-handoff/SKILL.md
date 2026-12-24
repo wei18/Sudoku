@@ -56,6 +56,7 @@ Run ASCRegister with `swift run --package-path Packages/ASCRegisterKit ASCRegist
 | Operation | Command | Writes to ASC? |
 |---|---|---|
 | Submission preflight | `mise run preflight:submission …` | No (`--fix`: the three fields above) |
+| Release tags (`release/<app>-<platform>/<version>` on the shipped commit) | `mise run release:tag <app> <platform> [--dry-run]`. Also runs at the end of the preflight and after each upload. See `docs/app-store/release-tags.md` | No (git tags only) |
 | Game Center leaderboards and achievements | `ASCRegister validate` / `plan` / `apply` | `apply` only |
 | IAP product and its localizations | `ASCRegister iap plan` / `iap apply` | `apply` only |
 | IAP review screenshot | `ASCRegister iap screenshots --iap-id <id> --screenshot <png> --i-am-sure` | Only with `--i-am-sure` |

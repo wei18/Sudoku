@@ -45,6 +45,10 @@ internal enum ASCRegisterCLI {
                 // Read-only submission-readiness gate (issue: ops preflight
                 // gate). Implementation lives in PreflightOrchestration.swift.
                 try await runPreflight(args: rest)
+            case "released-versions":
+                // Read-only: versions that reached the App Store, for
+                // `mise run release:tag` (#1061). See ReleasedVersions.swift.
+                try await runReleasedVersions(args: rest)
             case "iap":
                 // `iap` is a nested subcommand (mirrors `leaderboard` /
                 // `achievement` naming; issue #200 Phase 1.a).
@@ -375,6 +379,7 @@ internal enum ASCRegisterCLI {
           ASCRegister apply     --key <p8> --key-id <id> --issuer <id> --app-id <id> --xcstrings <path> [--app <sudoku|minesweeper>]
           ASCRegister inspect   --key <p8> --key-id <id> --issuer <id> --app-id <id> --leaderboard <vendor-id>
           ASCRegister preflight --key <p8> --key-id <id> --issuer <id> --app <sudoku|minesweeper> [--app-id <id>] [--platform ios|macos|all] [--metadata-dir <dir>] [--fix]
+          ASCRegister released-versions --key <p8> --key-id <id> --issuer <id> --app <sudoku|minesweeper> [--app-id <id>] [--platform ios|macos|all] [--metadata-dir <dir>]
           ASCRegister iap plan  --key <p8> --key-id <id> --issuer <id> --app-id <id> --xcstrings <path>
           ASCRegister iap apply --key <p8> --key-id <id> --issuer <id> --app-id <id> --xcstrings <path>
           ASCRegister iap screenshots --key <p8> --key-id <id> --issuer <id> --iap-id <id> --screenshot <path> [--i-am-sure]
