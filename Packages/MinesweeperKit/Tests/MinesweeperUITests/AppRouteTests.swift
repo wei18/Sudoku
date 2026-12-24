@@ -53,10 +53,10 @@ import MinesweeperEngine
     // #386: the solved-daily re-view route carries difficulty + mode (no seed /
     // elapsed — MS has no stored snapshot). Payload drives equality, and it is
     // distinct from a `.board` with the same difficulty.
-    // #826: widened with `day` (nil == today) — the default keeps every
-    // pre-#826 construction compiling with unchanged semantics.
+    // #826: widened with `day`. #1130: `day` has no default, so a `nil` day
+    // (the untitled overlay layout, #1049) must be passed explicitly.
     @Test func completionCarriesDifficultyAndMode() {
-        let route = AppRoute.completion(difficulty: .intermediate, mode: .daily)
+        let route = AppRoute.completion(difficulty: .intermediate, mode: .daily, day: nil)
         guard case .completion(let difficulty, let mode, let day) = route else {
             Issue.record("expected .completion case")
             return
@@ -79,15 +79,15 @@ import MinesweeperEngine
     }
 
     @Test func completionIsDistinctFromBoard() {
-        let completion = AppRoute.completion(difficulty: .beginner, mode: .daily)
+        let completion = AppRoute.completion(difficulty: .beginner, mode: .daily, day: "2026-07-14")
         let board = AppRoute.board(difficulty: .beginner, seed: 0, mode: .daily)
         #expect(completion != board)
     }
 
     @Test func completionEqualityUsesPayload() {
-        let lhs = AppRoute.completion(difficulty: .expert, mode: .daily)
-        let rhs = AppRoute.completion(difficulty: .expert, mode: .daily)
-        let other = AppRoute.completion(difficulty: .beginner, mode: .daily)
+        let lhs = AppRoute.completion(difficulty: .expert, mode: .daily, day: "2026-07-14")
+        let rhs = AppRoute.completion(difficulty: .expert, mode: .daily, day: "2026-07-14")
+        let other = AppRoute.completion(difficulty: .beginner, mode: .daily, day: "2026-07-14")
         #expect(lhs == rhs)
         #expect(lhs != other)
     }
@@ -95,7 +95,7 @@ import MinesweeperEngine
     // #826: same difficulty/mode but different day are distinct routes — a
     // past-day review must not collide with today's re-view in the stack.
     @Test func completionEqualityDistinguishesDay() {
-        let today = AppRoute.completion(difficulty: .expert, mode: .daily)
+        let today = AppRoute.completion(difficulty: .expert, mode: .daily, day: nil)
         let past = AppRoute.completion(difficulty: .expert, mode: .daily, day: "2026-07-14")
         let otherPast = AppRoute.completion(difficulty: .expert, mode: .daily, day: "2026-07-13")
         #expect(today != past)

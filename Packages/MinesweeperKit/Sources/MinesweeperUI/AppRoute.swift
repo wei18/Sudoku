@@ -49,7 +49,7 @@ public enum AppRoute: Hashable, Sendable {
     // key was already deleted in #698 before #826 landed (`MinesweeperCompletionViewModel`
     // is fully synthetic: hardcoded `didWin: true, elapsedSeconds: 0`). Kept
     // per owner-adjudication for future re-wiring if the slice returns.
-    case completion(difficulty: Difficulty, mode: GameMode, day: String? = nil)
+    case completion(difficulty: Difficulty, mode: GameMode, day: String?)
     // #455 step 4: resume a persisted in-progress board. Carries the CloudKit
     // recordName (the save's identity) + the mode qualifier; the route factory
     // mounts `MinesweeperBoardLoaderView`, which fetches the snapshot and
