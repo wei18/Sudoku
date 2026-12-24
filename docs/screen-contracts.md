@@ -197,7 +197,7 @@ non-throwing (`TodayPresentation.swift:8-10`,
 |---|---|---|---|
 | Completed PAST day's pip tap (`tappablePipIndices`) | `dayTapped(_:)` (`MinesweeperDailyHubViewModel.swift`) — exactly 1 completed difficulty → opens review directly; >1 → `reviewPickerChoices` | 1 choice: push → `MS-COMPLETION-REVIEW`. >1: `.confirmationDialog("Difficulty", …)` (`MinesweeperDailyHubView.swift:82-101`) → row tap → same push | picker: Cancel/scrim-tap → `dismissReviewPicker()`, stays on `MS-DAILY-HUB`. Review: Close → `path?.wrappedValue.removeLast()` → `MS-DAILY-HUB` |
 | Unplayed card tap | `.board(difficulty:seed:mode:.daily)` → `MinesweeperDailyOpenGuardView` (#842, see `MS-BOARD-LOAD-FAILED` Tier 2) | `.checking` spinner, then: `.playable` → modal-full (iOS)/push (macOS); `.completed` → inline Completion; `.failed` → hands off to `MinesweeperDailyReplayLoaderView` | Close/Leave → `MS-DAILY-HUB` (all outcomes) |
-| Completed card tap | `.completion(difficulty:mode:.daily)` (#386 re-view) | push → `MS-COMPLETION-REVIEW` | Close → `path?.wrappedValue.removeLast()` → back to `MS-DAILY-HUB` (fixed by #697) |
+| Completed card tap | `.completion(difficulty:mode:.daily, day:)` (#386 re-view) | push → `MS-COMPLETION-REVIEW` | Close → `path?.wrappedValue.removeLast()` → back to `MS-DAILY-HUB` (fixed by #697) |
 | Failed card tap | `.replayDailyBoard(difficulty:seed:)` (#841 — unscored free replay, no persistence, no GC submit; see `MS-BOARD-LOAD-FAILED` Tier 3) | `.loading` → modal-full/push on `.loaded`, or Close+Retry block on `.failed` | Close/Leave → `MS-DAILY-HUB` |
 
 **Covering behavior:** none — plain tab-root content.
