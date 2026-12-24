@@ -8,6 +8,10 @@
 import Testing
 @testable import GameShellUI
 
+// `@MainActor` because every helper under test is a static on a `View`, which
+// infers main-actor isolation; calling them from a nonisolated test body
+// warned on every clean build (#1102).
+@MainActor
 @Suite("GameShellUI — TabRoots accessibility labels")
 struct TabRootsAccessibilityTests {
 

@@ -14,7 +14,11 @@ import Testing
 @Suite("GameShellUI — BoardPreviewView")
 struct BoardPreviewViewTests {
 
+    // `@MainActor` on this test alone: `isAccessibilityHidden` is declared
+    // `@MainActor`, and it is the only main-actor callee in the suite — the
+    // value tests below stay nonisolated (#1102).
     @Test("the thumbnail is always accessibility-hidden")
+    @MainActor
     func alwaysAccessibilityHidden() {
         #expect(BoardPreviewView.isAccessibilityHidden)
     }
