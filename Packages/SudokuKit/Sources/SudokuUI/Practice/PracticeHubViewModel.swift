@@ -2,8 +2,9 @@
 //
 // Per docs/designs/04-practice-hub.md. Shimmer (.loadingPlaceholder) is reserved for
 // generator latencies > 100ms (design-system.md §Loading & Placeholder).
-// Sub-100ms operations skip any animation to avoid flash; > 500 ms would
-// switch to ProgressView but the generator p95 is already < 300 ms.
+// Sub-100ms operations skip any animation to avoid flash; past
+// `motion.shimmer.crossover` (500 ms) the placeholder rests as the static
+// redaction (no ProgressView; the generator p95 is already < 300 ms).
 
 public import Foundation
 public import SwiftUI

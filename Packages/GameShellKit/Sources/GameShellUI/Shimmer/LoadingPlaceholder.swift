@@ -31,7 +31,10 @@ private struct LoadingPlaceholderModifier: ViewModifier {
         content
             .redacted(reason: isActive ? .placeholder : [])
             .overlay {
-                // The masked copy of `content` exists only while the band is live.
+                // The masked copy of `content` exists for the whole active,
+                // non-frozen episode (also after the sweep window ends). Safe
+                // only because no call site's content carries `.task`,
+                // `.onAppear` or `@State` that a second instance would repeat.
                 if isActive, case let .sweep(period, window) = plan.placeholder,
                    let source = bandSource {
                     ShimmerSweepBand(source: source, period: period, window: window, colorScheme: colorScheme)
