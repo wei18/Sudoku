@@ -5,6 +5,11 @@
 // CONTENT varies, so loading → loaded never resets the content's identity or
 // @State. Reduce Motion and the default `.frozen` clock draw no band, which
 // is exactly the static redaction that shipped before.
+//
+// The band sweeps only inside the M7 window (`Timing.crossover`, counted from
+// when the band appeared). Past it the band and its timeline are removed and
+// the placeholder rests static, so a skeleton that never resolves (degraded
+// CloudKit) costs nothing per frame.
 
 public import SwiftUI
 
@@ -26,32 +31,61 @@ private struct LoadingPlaceholderModifier: ViewModifier {
         content
             .redacted(reason: isActive ? .placeholder : [])
             .overlay {
-                if isActive, case let .sweep(period) = plan.placeholder, clock != .frozen {
-                    ShimmerSweepBand(period: period, clock: clock, colorScheme: colorScheme)
+                // The masked copy of `content` exists only while the band is live.
+                if isActive, case let .sweep(period, window) = plan.placeholder,
+                   let source = bandSource {
+                    ShimmerSweepBand(source: source, period: period, window: window, colorScheme: colorScheme)
+                        .mask { content.redacted(reason: .placeholder) }
                 }
             }
+    }
+
+    /// `.frozen` is resolved here, once: the band only ever sees a source that draws.
+    private var bandSource: ShimmerSweepBand.Source? {
+        switch clock {
+        case .frozen: nil
+        case .live: .live
+        case let .pinned(progress): .pinned(progress)
+        }
     }
 }
 
 private struct ShimmerSweepBand: View {
+    enum Source {
+        case live
+        case pinned(Double)
+    }
+
+    let source: Source
     let period: Double
-    let clock: ShimmerClock
+    let window: Double
     let colorScheme: ColorScheme
 
+    /// Set when the band appears; the overlay's `if` re-creates this view on
+    /// each activation, so every loading episode starts a fresh window.
+    @State private var appeared = Date()
+    @State private var windowElapsed = false
+
     var body: some View {
-        switch clock {
-        case .frozen:
-            EmptyView()
+        switch source {
         case let .pinned(progress):
             band(progress: progress)
         case .live:
-            TimelineView(.animation) { context in
-                band(
-                    progress: ShimmerMotionPlan.sweepProgress(
-                        elapsed: context.date.timeIntervalSinceReferenceDate,
-                        period: period
-                    )
-                )
+            if !windowElapsed {
+                TimelineView(.animation) { context in
+                    if let progress = ShimmerMotionPlan.sweepProgress(
+                        sinceAppear: context.date.timeIntervalSince(appeared),
+                        period: period,
+                        window: window
+                    ) {
+                        band(progress: progress)
+                    }
+                }
+                .task {
+                    // try?: cancellation (loading ended first) is normal control flow.
+                    try? await Task.sleep(for: .seconds(window))
+                    windowElapsed = true
+                }
             }
         }
     }

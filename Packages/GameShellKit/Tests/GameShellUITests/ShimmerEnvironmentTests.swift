@@ -8,15 +8,14 @@ import Testing
 @Suite("Shimmer environment seams (#1131)")
 struct ShimmerEnvironmentTests {
 
-    @Test("defaults: frozen clock, no override, design timing")
+    @Test("defaults: frozen clock, no override")
     func defaults() {
         let values = EnvironmentValues()
         #expect(values.shimmerClock == .frozen)
         #expect(values.shimmerReduceMotionOverride == nil)
-        #expect(values.shimmerTiming == .design)
     }
 
-    @Test("the resolved plan follows the override and the timing")
+    @Test("the resolved plan follows the override ahead of the system setting")
     func resolvedPlan() {
         var values = EnvironmentValues()
         #expect(values.shimmerMotionPlan == ShimmerMotionPlan.plan(reduceMotion: false))
@@ -24,10 +23,8 @@ struct ShimmerEnvironmentTests {
         values.shimmerReduceMotionOverride = true
         #expect(values.shimmerMotionPlan == ShimmerMotionPlan.plan(reduceMotion: true))
 
-        let slow = ShimmerMotionPlan.Timing(delay: .seconds(1), crossover: .seconds(2), sweepPeriod: 9)
         values.shimmerReduceMotionOverride = false
-        values.shimmerTiming = slow
-        #expect(values.shimmerMotionPlan == ShimmerMotionPlan.plan(reduceMotion: false, timing: slow))
+        #expect(values.shimmerMotionPlan == ShimmerMotionPlan.plan(reduceMotion: false))
     }
 
     @Test("an injected clock reads back")

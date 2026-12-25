@@ -41,12 +41,7 @@ public final class PracticeHubViewModel {
     }
 
     private let provider: any PuzzleProviderProtocol
-    private let shimmerDelayNanos: UInt64
-    /// `motion.shimmer.delay` (100 ms) from the shared plan, in nanoseconds.
-    public static let designShimmerDelayNanos: UInt64 = {
-        let parts = ShimmerMotionPlan.Timing.design.delay.components
-        return UInt64(parts.seconds) * 1_000_000_000 + UInt64(parts.attoseconds / 1_000_000_000)
-    }()
+    private let shimmerDelay: Duration
     // #720 G1: fires when the player picks a new difficulty segment so the
     // composition root can persist it (mirrors `AudioSettingsModel`'s
     // injected setter closures). `nil` (previews / most unit tests) makes
@@ -55,13 +50,13 @@ public final class PracticeHubViewModel {
 
     public init(
         provider: any PuzzleProviderProtocol,
-        shimmerDelayNanos: UInt64 = PracticeHubViewModel.designShimmerDelayNanos,
+        shimmerDelay: Duration? = nil,  // nil = design `motion.shimmer.delay` (an internal import cannot sit in a public default)
         initialDifficulty: Difficulty = .medium,
         persistDifficulty: ((Difficulty) -> Void)? = nil,
         path: Binding<[AppRoute]>? = nil
     ) {
         self.provider = provider
-        self.shimmerDelayNanos = shimmerDelayNanos
+        self.shimmerDelay = shimmerDelay ?? ShimmerMotionPlan.Timing.design.delay
         self.difficulty = initialDifficulty
         self.persistDifficulty = persistDifficulty
         self.routePath = RoutePath(path)
@@ -86,7 +81,7 @@ public final class PracticeHubViewModel {
         // The 100 ms no-flash threshold is the shared `PlaceholderThreshold`
         // (#1131); Minesweeper Practice runs the same seam.
         await PlaceholderThreshold.run(
-            after: .nanoseconds(shimmerDelayNanos),
+            after: shimmerDelay,
             onCrossed: { [weak self] in self?.promoteToShimmer() },
             operation: { [self] in
                 do {

@@ -19,10 +19,6 @@ private struct ShimmerReduceMotionOverrideKey: EnvironmentKey {
     static let defaultValue: Bool? = nil
 }
 
-private struct ShimmerTimingKey: EnvironmentKey {
-    static let defaultValue = ShimmerMotionPlan.Timing.design
-}
-
 private struct ShimmerClockKey: EnvironmentKey {
     static let defaultValue = ShimmerClock.frozen
 }
@@ -35,12 +31,6 @@ public extension EnvironmentValues {
         set { self[ShimmerReduceMotionOverrideKey.self] = newValue }
     }
 
-    /// Test seam; production never sets it, so the design values apply.
-    var shimmerTiming: ShimmerMotionPlan.Timing {
-        get { self[ShimmerTimingKey.self] }
-        set { self[ShimmerTimingKey.self] = newValue }
-    }
-
     /// See `ShimmerClock` for the determinism contract. Default `.frozen`.
     var shimmerClock: ShimmerClock {
         get { self[ShimmerClockKey.self] }
@@ -48,14 +38,8 @@ public extension EnvironmentValues {
     }
 
     /// The plan the placeholder draws from: override ?? system Reduce Motion,
-    /// plus `shimmerTiming`. Read-only.
+    /// with the design timing. Read-only.
     var shimmerMotionPlan: ShimmerMotionPlan {
-        ShimmerMotionPlan.plan(
-            reduceMotion: ShimmerMotionPlan.effectiveReduceMotion(
-                override: shimmerReduceMotionOverride,
-                system: accessibilityReduceMotion
-            ),
-            timing: shimmerTiming
-        )
+        ShimmerMotionPlan.plan(reduceMotion: shimmerReduceMotionOverride ?? accessibilityReduceMotion)
     }
 }

@@ -30,7 +30,7 @@ struct PracticeHubViewTests {
         await provider.setArtificialDelay(nanos: 50_000_000)
         let viewModel = PracticeHubViewModel(
             provider: provider,
-            shimmerDelayNanos: 100_000_000
+            shimmerDelay: .milliseconds(100)
         )
 
         await viewModel.drawPuzzle()

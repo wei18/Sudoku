@@ -20,12 +20,14 @@ public struct ShimmerMotionPlan: Sendable, Equatable {
         /// design-system.md §Loading & Placeholder `motion.shimmer.delay`:
         /// work finishing sooner than this shows no placeholder at all (no flash).
         public var delay: Duration
-        /// `motion.shimmer.crossover`: past this the spec would swap the
-        /// shimmer for a `ProgressView`. Carried for the M7 "100–500 ms"
-        /// window; nothing switches today (generator p95 < 300 ms).
+        /// `motion.shimmer.crossover`: the end of the M7 "100–500 ms" window.
+        /// The band sweeps only inside it; past it the placeholder rests as
+        /// the static redaction (the spec would swap in a `ProgressView`,
+        /// which does not exist, so static is the honest "unknown" look).
         public var crossover: Duration
         /// Seconds for one band sweep. An implementation choice: the design
-        /// leaves the sweep speed open.
+        /// leaves the sweep speed open. Chosen equal to `crossover` so exactly
+        /// one pass fits the M7 window (see `sweepProgress(sinceAppear:...)`).
         public var sweepPeriod: Double
 
         public init(delay: Duration, crossover: Duration, sweepPeriod: Double) {
@@ -38,23 +40,24 @@ public struct ShimmerMotionPlan: Sendable, Equatable {
         public static let design = Timing(
             delay: .milliseconds(100),
             crossover: .milliseconds(500),
-            sweepPeriod: 1.2
+            sweepPeriod: 0.5
         )
     }
 
     /// Default: a soft highlight band sweeps across the redacted content.
     /// RM: the static redaction alone, no highlight.
     public enum PlaceholderForm: Sendable, Equatable {
-        case sweep(period: Double)
+        /// `window`: seconds after the band appears during which it sweeps.
+        case sweep(period: Double, window: Double)
         case staticPlaceholder
     }
 
-    /// Peak opacity of the white highlight band, per color scheme (a white
-    /// band reads stronger on a light surface than it needs to on a dark one).
+    /// Highlight band look: peak opacity of the white band per color scheme
+    /// (a white band reads stronger on a light surface than it needs to on a
+    /// dark one) and the band width as a fraction of the content width.
     enum Appearance {
         static let peakOpacityLight = 0.55
         static let peakOpacityDark = 0.18
-        /// Band width as a fraction of the content width.
         static let bandWidthFraction = 0.5
     }
 }
@@ -63,20 +66,25 @@ public extension ShimmerMotionPlan {
     /// Derive the plan. Pure function — no environment reads.
     static func plan(reduceMotion: Bool, timing: Timing = .design) -> ShimmerMotionPlan {
         ShimmerMotionPlan(
-            placeholder: reduceMotion ? .staticPlaceholder : .sweep(period: timing.sweepPeriod)
+            placeholder: reduceMotion
+                ? .staticPlaceholder
+                : .sweep(period: timing.sweepPeriod, window: timing.crossover.seconds)
         )
     }
 
-    /// Sweep phase in `[0, 1)` for `elapsed` seconds. Negative elapsed wraps
-    /// forward; a non-positive period has no phase and returns 0.
-    static func sweepProgress(elapsed: Double, period: Double) -> Double {
-        guard period > 0 else { return 0 }
-        let phase = elapsed.truncatingRemainder(dividingBy: period) / period
-        return phase < 0 ? phase + 1 : phase
+    /// Sweep phase in `[0, 1)` for a band that appeared `sinceAppear` seconds
+    /// ago, or nil once the `window` has elapsed (the band stops and the
+    /// placeholder rests static) or before it appeared. A non-positive period
+    /// has no phase and is nil.
+    static func sweepProgress(sinceAppear: Double, period: Double, window: Double) -> Double? {
+        guard period > 0, sinceAppear >= 0, sinceAppear < window else { return nil }
+        return sinceAppear.truncatingRemainder(dividingBy: period) / period
     }
+}
 
-    /// Resolve the system Reduce Motion setting against a test override.
-    static func effectiveReduceMotion(override: Bool?, system: Bool) -> Bool {
-        override ?? system
+extension Duration {
+    /// This duration in seconds.
+    var seconds: Double {
+        Double(components.seconds) + Double(components.attoseconds) / 1e18
     }
 }

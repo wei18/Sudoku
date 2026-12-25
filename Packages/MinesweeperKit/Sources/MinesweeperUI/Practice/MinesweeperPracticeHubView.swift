@@ -133,6 +133,7 @@ public struct MinesweeperPracticeHubView: View {
                 // Sudoku's `drawCard`).
                 .tint(tint(for: difficulty))
                 .controlSize(.large)
+                .disabled(isStarting)
                 .accessibilityIdentifier("minesweeper.practiceHub.start")
             }
         }

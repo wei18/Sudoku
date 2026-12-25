@@ -19,11 +19,6 @@ import SudokuKitTesting
 @Suite("PracticeHubViewModel — interaction (services + injected path)")
 struct PracticeHubViewModelInteractionTests {
 
-    /// #1131: the default shimmer delay derives from the shared plan's 100 ms.
-    @Test func designShimmerDelayIsOneHundredMilliseconds() {
-        #expect(PracticeHubViewModel.designShimmerDelayNanos == 100_000_000)
-    }
-
     @Test func drawFetchesSelectedDifficulty() async {
         let provider = FakePuzzleProvider()
         let viewModel = PracticeHubViewModel(provider: provider, path: RoutePathBox().binding)

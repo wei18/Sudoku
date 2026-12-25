@@ -6,9 +6,9 @@ import Testing
 @Suite("ShimmerMotionPlan (#1131)")
 struct ShimmerMotionPlanTests {
 
-    @Test("default plan sweeps with the design period")
+    @Test("default plan sweeps one pass per M7 window")
     func defaultPlanSweeps() {
-        #expect(ShimmerMotionPlan.plan(reduceMotion: false).placeholder == .sweep(period: 1.2))
+        #expect(ShimmerMotionPlan.plan(reduceMotion: false).placeholder == .sweep(period: 0.5, window: 0.5))
     }
 
     @Test("Reduce Motion plan is the static placeholder")
@@ -16,40 +16,41 @@ struct ShimmerMotionPlanTests {
         #expect(ShimmerMotionPlan.plan(reduceMotion: true).placeholder == .staticPlaceholder)
     }
 
-    @Test("design timing is pinned: 100 ms delay, 500 ms crossover, 1.2 s sweep")
+    @Test("design timing is pinned: 100 ms delay, 500 ms crossover, 0.5 s sweep")
     func designTimingPinned() {
         #expect(ShimmerMotionPlan.Timing.design.delay == .milliseconds(100))
         #expect(ShimmerMotionPlan.Timing.design.crossover == .milliseconds(500))
-        #expect(ShimmerMotionPlan.Timing.design.sweepPeriod == 1.2)
+        #expect(ShimmerMotionPlan.Timing.design.sweepPeriod == 0.5)
+        // One full pass fits the window exactly.
+        #expect(ShimmerMotionPlan.Timing.design.sweepPeriod == ShimmerMotionPlan.Timing.design.crossover.seconds)
     }
 
     @Test("a custom timing flows into the plan")
     func customTimingFlowsThrough() {
         let slow = ShimmerMotionPlan.Timing(delay: .seconds(1), crossover: .seconds(2), sweepPeriod: 9)
-        #expect(ShimmerMotionPlan.plan(reduceMotion: false, timing: slow).placeholder == .sweep(period: 9))
+        #expect(ShimmerMotionPlan.plan(reduceMotion: false, timing: slow).placeholder == .sweep(period: 9, window: 2))
         #expect(ShimmerMotionPlan.plan(reduceMotion: true, timing: slow).placeholder == .staticPlaceholder)
     }
 
-    @Test("sweepProgress is elapsed mod period over period")
-    func sweepProgressArithmetic() {
-        #expect(ShimmerMotionPlan.sweepProgress(elapsed: 0, period: 2) == 0)
-        #expect(ShimmerMotionPlan.sweepProgress(elapsed: 1, period: 2) == 0.5)
-        #expect(ShimmerMotionPlan.sweepProgress(elapsed: 2, period: 2) == 0)
-        #expect(ShimmerMotionPlan.sweepProgress(elapsed: 5, period: 2) == 0.5)
+    @Test("sweepProgress(sinceAppear:) maps time inside the window to a phase")
+    func sweepProgressInsideWindow() {
+        #expect(ShimmerMotionPlan.sweepProgress(sinceAppear: 0, period: 0.5, window: 0.5) == 0)
+        #expect(ShimmerMotionPlan.sweepProgress(sinceAppear: 0.25, period: 0.5, window: 0.5) == 0.5)
+        // A period shorter than the window repeats inside it.
+        #expect(ShimmerMotionPlan.sweepProgress(sinceAppear: 1.5, period: 1, window: 4) == 0.5)
     }
 
-    @Test("sweepProgress wraps negative elapsed forward and tolerates a bad period")
-    func sweepProgressEdges() {
-        #expect(ShimmerMotionPlan.sweepProgress(elapsed: -0.5, period: 2) == 0.75)
-        #expect(ShimmerMotionPlan.sweepProgress(elapsed: 3, period: 0) == 0)
-        #expect(ShimmerMotionPlan.sweepProgress(elapsed: 3, period: -1) == 0)
+    @Test("sweepProgress is nil at and after the window, before appearing, and for a bad period")
+    func sweepProgressOutsideWindow() {
+        #expect(ShimmerMotionPlan.sweepProgress(sinceAppear: 0.5, period: 0.5, window: 0.5) == nil)
+        #expect(ShimmerMotionPlan.sweepProgress(sinceAppear: 9, period: 0.5, window: 0.5) == nil)
+        #expect(ShimmerMotionPlan.sweepProgress(sinceAppear: -0.1, period: 0.5, window: 0.5) == nil)
+        #expect(ShimmerMotionPlan.sweepProgress(sinceAppear: 0.1, period: 0, window: 0.5) == nil)
     }
 
-    @Test("override wins over the system setting, nil falls through")
-    func resolvedOverrideOrSystem() {
-        #expect(ShimmerMotionPlan.effectiveReduceMotion(override: nil, system: true) == true)
-        #expect(ShimmerMotionPlan.effectiveReduceMotion(override: nil, system: false) == false)
-        #expect(ShimmerMotionPlan.effectiveReduceMotion(override: true, system: false) == true)
-        #expect(ShimmerMotionPlan.effectiveReduceMotion(override: false, system: true) == false)
+    @Test("Duration.seconds converts whole and fractional seconds")
+    func durationSeconds() {
+        #expect(Duration.milliseconds(500).seconds == 0.5)
+        #expect(Duration.seconds(2).seconds == 2)
     }
 }
