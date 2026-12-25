@@ -45,6 +45,10 @@ internal enum ASCRegisterCLI {
                 // Read-only submission-readiness gate (issue: ops preflight
                 // gate). Implementation lives in PreflightOrchestration.swift.
                 try await runPreflight(args: rest)
+            case "store-versions":
+                // Read-only: versions that reached the App Store, for
+                // `mise run release:tag` (#1061). See StoreVersions.swift.
+                try await runStoreVersions(args: rest)
             case "iap":
                 // `iap` is a nested subcommand (mirrors `leaderboard` /
                 // `achievement` naming; issue #200 Phase 1.a).
@@ -375,6 +379,7 @@ internal enum ASCRegisterCLI {
           ASCRegister apply     --key <p8> --key-id <id> --issuer <id> --app-id <id> --xcstrings <path> [--app <sudoku|minesweeper>]
           ASCRegister inspect   --key <p8> --key-id <id> --issuer <id> --app-id <id> --leaderboard <vendor-id>
           ASCRegister preflight --key <p8> --key-id <id> --issuer <id> --app <sudoku|minesweeper> [--app-id <id>] [--platform ios|macos|all] [--metadata-dir <dir>] [--fix]
+          ASCRegister store-versions --key <p8> --key-id <id> --issuer <id> --app <sudoku|minesweeper> [--app-id <id>] [--platform ios|macos|all] [--metadata-dir <dir>]
           ASCRegister iap plan  --key <p8> --key-id <id> --issuer <id> --app-id <id> --xcstrings <path>
           ASCRegister iap apply --key <p8> --key-id <id> --issuer <id> --app-id <id> --xcstrings <path>
           ASCRegister iap screenshots --key <p8> --key-id <id> --issuer <id> --iap-id <id> --screenshot <path> [--i-am-sure]
@@ -916,11 +921,11 @@ internal enum ASCRegisterCLI {
     ) -> [PlatformVersionResolver.PlatformVersion] {
         data.map { v in
             PlatformVersionResolver.PlatformVersion(
-                platform: v.attributes["platform"] ?? "IOS",
+                platform: v.ascPlatformToken,
                 version: SetVersionResolver.Version(
                     id: v.id,
                     versionString: v.attributes["versionString"] ?? "",
-                    state: v.attributes["appVersionState"] ?? v.attributes["appStoreState"] ?? ""
+                    state: v.appStoreVersionState
                 )
             )
         }
@@ -1028,9 +1033,8 @@ internal enum ASCRegisterCLI {
         // Reconciler drops `whatsNew` for that platform alone.
         var releasedByPlatform: [String: Bool] = [:]
         for v in versions.data {
-            let platform = v.attributes["platform"] ?? "IOS"
-            let state = v.attributes["appVersionState"] ?? v.attributes["appStoreState"] ?? ""
-            let isReleased = MetadataRemoteState.releasedAppStoreStates.contains(state)
+            let platform = v.ascPlatformToken
+            let isReleased = MetadataRemoteState.releasedAppStoreStates.contains(v.appStoreVersionState)
             releasedByPlatform[platform] = (releasedByPlatform[platform] ?? false) || isReleased
         }
 

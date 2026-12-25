@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+#MISE description="Self-test for release:tag (#1061): drives mise-tasks/release/tag --rows in a disposable git repo, covering nothing-on-sale, tag creation, idempotent re-run, dry-run, a conflicting existing tag, a build with no tf/* tag, a version with no build or no version string, an invalid version string, and that one failing pair does not stop the others. Tests only the git half; the ASC half is 'ASCRegister store-versions' (StoreVersionsTests). Pure bash + git, no network."
+#
+# The disposable repo has no origin, so the task's fetch and push both take
+# their warn-only path. No tag is ever created in the real repo.
+set -euo pipefail
+
+REPO_ROOT="$(git rev-parse --show-toplevel)"
+TASK="$REPO_ROOT/mise-tasks/release/tag"
+
+TMP="$(mktemp -d "${TMPDIR:-/tmp}/release-tag-harness.XXXXXX")"
+# shellcheck disable=SC2329  # invoked indirectly via the trap below
+cleanup() { rm -rf "$TMP"; }
+trap cleanup EXIT
+
+REPO="$TMP/repo"
+git init -q "$REPO"
+git -C "$REPO" config user.email harness@example.invalid
+git -C "$REPO" config user.name harness
+git -C "$REPO" commit -q --no-gpg-sign --allow-empty -m "uploaded build"
+UPLOADED="$(git -C "$REPO" rev-parse HEAD)"
+git -C "$REPO" tag "tf/sudoku-ios/202701010000" "$UPLOADED"
+git -C "$REPO" commit -q --no-gpg-sign --allow-empty -m "later work"
+OTHER="$(git -C "$REPO" rev-parse HEAD)"
+
+failures=0
+pass() { echo "PASS  $1"; }
+fail() { echo "FAIL  $1"; failures=$((failures + 1)); }
+
+# run <rows> <args...> → sets OUT (stdout+stderr) and CODE
+run() {
+    local rows="$1"; shift
+    printf '%b' "$rows" >"$TMP/rows.tsv"
+    set +e
+    OUT="$(cd "$REPO" && "$TASK" "$@" --rows "$TMP/rows.tsv" 2>&1)"
+    CODE=$?
+    set -e
+}
+tag_commit() { git -C "$REPO" rev-parse -q --verify "refs/tags/$1^{commit}" || true; }
+
+# 1. Nothing on sale: one line per pair, exit 0, no tag.
+run "" sudoku all
+if [[ $CODE -eq 0 && "$OUT" == *"sudoku ios: no version has reached the App Store"* \
+      && "$OUT" == *"sudoku macos: no version has reached the App Store"* \
+      && -z "$(git -C "$REPO" tag --list 'release/*')" ]]; then pass "nothing on sale"; else fail "nothing on sale: $CODE $OUT"; fi
+
+LIVE='ios\t2.6.0\tREADY_FOR_DISTRIBUTION\t202701010000\tv1\n'
+
+# 2. Dry-run prints the tag and creates nothing.
+run "$LIVE" sudoku ios --dry-run
+if [[ $CODE -eq 0 && "$OUT" == *"[dry-run] would create release/sudoku-ios/2.6.0"* \
+      && -z "$(tag_commit release/sudoku-ios/2.6.0)" ]]; then pass "dry-run creates nothing"; else fail "dry-run: $CODE $OUT"; fi
+
+# 3. Live version: annotated tag on the tf/* tag's commit.
+run "$LIVE" sudoku ios
+if [[ $CODE -eq 0 && "$(tag_commit release/sudoku-ios/2.6.0)" == "$UPLOADED" \
+      && "$(git -C "$REPO" cat-file -t release/sudoku-ios/2.6.0)" == "tag" ]]; then pass "creates annotated tag"; else fail "create: $CODE $OUT"; fi
+
+# 4. Re-run is a no-op.
+run "$LIVE" sudoku ios
+if [[ $CODE -eq 0 && "$OUT" == *"already exists"* ]]; then pass "idempotent re-run"; else fail "re-run: $CODE $OUT"; fi
+
+# 5. Existing tag on another commit: error, tag not moved.
+git -C "$REPO" tag -a release/sudoku-ios/2.5.0 "$OTHER" -m conflict
+run 'ios\t2.5.0\tREPLACED_WITH_NEW_VERSION\t202701010000\tv0\n' sudoku ios
+if [[ $CODE -eq 1 && "$OUT" == *"Not overwriting"* \
+      && "$(tag_commit release/sudoku-ios/2.5.0)" == "$OTHER" ]]; then pass "conflict not overwritten"; else fail "conflict: $CODE $OUT"; fi
+
+# 6. Build with no tf/* tag: error naming the missing tag.
+run 'ios\t2.7.0\tREADY_FOR_DISTRIBUTION\t202799999999\tv2\n' sudoku ios
+if [[ $CODE -eq 1 && "$OUT" == *"no tf/sudoku-ios/202799999999 tag"* \
+      && -z "$(tag_commit release/sudoku-ios/2.7.0)" ]]; then pass "missing tf tag"; else fail "missing tf tag: $CODE $OUT"; fi
+
+# 7. Version with no build.
+run 'ios\t2.8.0\tREADY_FOR_DISTRIBUTION\t-\tv3\n' sudoku ios
+if [[ $CODE -eq 1 && "$OUT" == *"no numeric build"* ]]; then pass "missing build"; else fail "missing build: $CODE $OUT"; fi
+
+# 8. Rows for one platform never tag the other.
+run "$LIVE" sudoku macos
+if [[ $CODE -eq 0 && "$OUT" == *"sudoku macos: no version has reached the App Store"* ]]; then pass "platform filter"; else fail "platform filter: $CODE $OUT"; fi
+
+# 10. Version string that is not a valid ref: error, no tag.
+run 'ios\t2..6\tREADY_FOR_DISTRIBUTION\t202701010000\tv4\n' sudoku ios
+if [[ $CODE -eq 1 && "$OUT" == *"is not a valid tag name"* \
+      && -z "$(git -C "$REPO" tag --list 'release/sudoku-ios/2..6')" ]]; then pass "invalid version string"; else fail "invalid version: $CODE $OUT"; fi
+
+# 11. Version with no version string ("-"): error.
+run 'ios\t-\tREADY_FOR_DISTRIBUTION\t202701010000\tv5\n' sudoku ios
+if [[ $CODE -eq 1 && "$OUT" == *"no version string"* ]]; then pass "missing version string"; else fail "missing version: $CODE $OUT"; fi
+
+# 12. One error does not stop later pairs: macos still reported after ios fails.
+run 'ios\t2.8.0\tREADY_FOR_DISTRIBUTION\t-\tv3\n' sudoku all
+if [[ $CODE -eq 1 && "$OUT" == *"sudoku macos: no version has reached the App Store"* ]]; then pass "error does not stop other pairs"; else fail "continue after error: $CODE $OUT"; fi
+
+# 9. The tf/* tag is untouched.
+if [[ "$(git -C "$REPO" tag --list 'tf/*')" == "tf/sudoku-ios/202701010000" \
+      && "$(tag_commit tf/sudoku-ios/202701010000)" == "$UPLOADED" ]]; then pass "tf tag untouched"; else fail "tf tag changed"; fi
+
+echo
+if [[ $failures -gt 0 ]]; then
+    echo "release:tag self-test: $failures FAILED" >&2
+    exit 1
+fi
+echo "release:tag self-test: all 12 cases PASS"

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="READ-ONLY submission readiness gate — checks the ASC-side prerequisites (release type, build attach, copyright, pricing, age rating, content rights, review contact, screenshots, IAP, stray reviewSubmissions) that App Review rejects a submission for, before anyone tries to submit. Exits non-zero if anything blocks. --fix auto-fills only copyright/releaseType/build-attach."
+#MISE description="Submission readiness gate — READ-ONLY against App Store Connect; it also runs release:tag, which can add and push a git release/* tag (#1061). Checks the ASC-side prerequisites (release type, build attach, copyright, pricing, age rating, content rights, review contact, screenshots, IAP, stray reviewSubmissions) that App Review rejects a submission for, before anyone tries to submit. Exits non-zero if anything blocks. --fix auto-fills only copyright/releaseType/build-attach."
 #USAGE arg "<app>" help="App to check (\"all\" = sudoku + minesweeper)" {
 #USAGE   choices "sudoku" "minesweeper" "all"
 #USAGE }
@@ -32,6 +32,10 @@
 # rating, content rights, or review-contact PII (those are decisions or PII
 # and stay user-owned / web-UI).
 #
+# After the checks it runs `release:tag` for the same app/platform (#1061),
+# which may add and push a git `release/*` tag for a version that reached the
+# App Store. That touches git only, never ASC, and never changes the verdict.
+#
 # App Privacy has NO ASC REST API (verified, see asc-ops-handoff SKILL.md) —
 # printed as a MANUAL-VERIFY line, never silently passed.
 #
@@ -58,35 +62,9 @@ case "$APP" in sudoku|minesweeper|all) ;; *) echo "error: <app> must be sudoku|m
 case "$PLATFORM" in ios|macos|all) ;; *) echo "error: <platform> must be ios|macos|all" >&2; exit 1 ;; esac
 
 # ── Auth loader: ASC API creds from secrets/.env (never echoed) ───────────────
-# Same three keys ASCRegister / tf:upload already read — no new key names.
-load_asc_creds() {
-    local env_file="$REPO_ROOT/secrets/.env"
-    if [[ ! -f "$env_file" ]]; then
-        echo "error: $env_file not found. Copy secrets/.env.example → secrets/.env and fill the ASC_* keys." >&2
-        exit 1
-    fi
-    # shellcheck disable=SC1090
-    source "$env_file"
-    ASC_KEY_PATH="${ASC_API_KEY_PATH:-}"
-    ASC_KEY_ID="${ASC_API_KEY_ID:-}"
-    ASC_ISSUER="${ASC_API_ISSUER_ID:-}"
-    local missing=()
-    [[ -n "$ASC_KEY_ID" && "$ASC_KEY_ID" != REPLACE_KEY_ID ]]                   || missing+=("ASC_API_KEY_ID")
-    [[ -n "$ASC_ISSUER" && "$ASC_ISSUER" != 00000000-0000-0000-0000-000000000000 ]] || missing+=("ASC_API_ISSUER_ID")
-    if [[ ${#missing[@]} -gt 0 ]]; then
-        echo "error: secrets/.env is missing real values for: ${missing[*]}" >&2
-        exit 1
-    fi
-    local resolved="$ASC_KEY_PATH"
-    [[ "$resolved" = /* ]] || resolved="$REPO_ROOT/$resolved"
-    if [[ ! -f "$resolved" ]]; then
-        echo "error: ASC API key not found at '$resolved' (ASC_API_KEY_PATH in secrets/.env)." >&2
-        exit 1
-    fi
-    ASC_KEY_RESOLVED="$resolved"
-}
-
-load_asc_creds
+# shellcheck source=../lib/asc-creds.sh
+source "$REPO_ROOT/mise-tasks/lib/asc-creds.sh"
+load_asc_creds "$REPO_ROOT"
 
 TARGET_APPS=()
 case "$APP" in
@@ -114,6 +92,15 @@ for target_app in "${TARGET_APPS[@]}"; do
         overall_status=1
     fi
 done
+
+# Release tags (#1061): tag every version that reached the App Store. The
+# owner runs this preflight before each submission (asc-ops-handoff Step 1),
+# so the tagging needs no separate command to remember. It only adds git
+# tags (ASC stays read-only) and never changes this gate's verdict.
+echo
+echo "==> release tags: adds and pushes git release/* tags for versions on the App Store (git only; ASC untouched)"
+"$REPO_ROOT/mise-tasks/release/tag" "$APP" "$PLATFORM" \
+    || echo "warning: release:tag did not tag every on-sale version — see its output above. The preflight verdict below is unaffected." >&2
 
 if [[ $overall_status -ne 0 ]]; then
     echo

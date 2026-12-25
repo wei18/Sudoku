@@ -133,18 +133,22 @@ internal struct MetadataRemoteState: Sendable, Equatable {
     /// (PENDING_APPLE_RELEASE / PENDING_DEVELOPER_RELEASE / REPLACED_WITH_NEW_VERSION
     /// are spelled identically in both enums; REMOVED_FROM_SALE has no modern
     /// equivalent but is kept for legacy-credential reads.)
-    internal static let releasedAppStoreStates: Set<String> = [
-        // Legacy `appStoreState` tokens.
-        "READY_FOR_SALE",
-        "PROCESSING_FOR_APP_STORE",
-        "REMOVED_FROM_SALE",
-        // Modern `appVersionState` renames.
-        "READY_FOR_DISTRIBUTION",
-        "PROCESSING_FOR_DISTRIBUTION",
-        // Identical in both enums.
-        "PENDING_APPLE_RELEASE",
-        "PENDING_DEVELOPER_RELEASE",
-        "REPLACED_WITH_NEW_VERSION",
+    internal static let releasedAppStoreStates: Set<String> = onStoreStates.union([
+        // Approved but not on sale yet.
+        "PROCESSING_FOR_APP_STORE",     // legacy
+        "PROCESSING_FOR_DISTRIBUTION",  // modern
+        "PENDING_APPLE_RELEASE",        // both
+        "PENDING_DEVELOPER_RELEASE",    // both
+    ])
+
+    /// The subset of `releasedAppStoreStates` where the version is on sale
+    /// now, or was before a newer version replaced it or it was pulled.
+    /// `ASCRegister store-versions` tags exactly these (#1061).
+    internal static let onStoreStates: Set<String> = [
+        "READY_FOR_SALE",               // legacy
+        "READY_FOR_DISTRIBUTION",       // modern
+        "REPLACED_WITH_NEW_VERSION",    // both
+        "REMOVED_FROM_SALE",            // legacy only
     ]
 
     internal struct AppInfoLocRemote: Sendable, Equatable {

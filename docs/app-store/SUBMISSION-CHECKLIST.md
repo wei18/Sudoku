@@ -7,7 +7,7 @@ All source files live under `docs/app-store/`.
 
 ---
 
-## Step 0 — run the preflight gate FIRST (Leader-orderable, read-only)
+## Step 0 — run the preflight gate FIRST (Leader-orderable; read-only against ASC, but it can push a git `release/*` tag)
 
 A real 2026-07-28 submission attempt hit nine ASC-side prerequisites one at a
 time, each discovered only when a mutating call was already rejected — because
@@ -217,3 +217,13 @@ Required device classes per Apple (at least one of each required set):
       no API; the preflight cannot check this one).
 - [ ] Build uploaded via TestFlight (`mise run tf:upload <app> <platform> --i-am-sure`).
 - [ ] Diff ASC live page against YAML files after save — ASC silently trims whitespace.
+
+---
+
+## After release
+
+Pressing Release in ASC runs no repo command. The `release/<app>-<platform>/<version>`
+git tag is cut by `mise run release:tag`, which already runs at the end of every
+preflight and after every TestFlight upload. To tag at once, run
+`mise run release:tag all all`. Details and error handling:
+[`release-tags.md`](release-tags.md).

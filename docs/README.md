@@ -28,6 +28,7 @@ The 3.0 design changes the screen contracts through a change table in `scripts/d
 | Path | What it is | Status |
 |---|---|---|
 | `app-store/SUBMISSION-CHECKLIST.md` | Step-by-step v2.6 submission guide | living |
+| `app-store/release-tags.md` | Release tags: when `release/*` tags are cut, and why none exists yet | living |
 | `app-store/review/*-v2.6-review-information.md` | App Review notes and contact table for v2.6 | living |
 | `app-store/review/sudoku-v2.5.md` · `app-store/review/minesweeper-v1.md` | Review notes of earlier submission attempts | historical |
 | `app-store/metadata/` | Listing text per app and locale, IAP metadata, `README.md` with the schema | living |
