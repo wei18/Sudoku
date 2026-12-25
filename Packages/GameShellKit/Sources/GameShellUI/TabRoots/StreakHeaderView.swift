@@ -99,7 +99,7 @@ public struct StreakHeaderView: View {
                     .foregroundStyle(theme.text.secondary.resolved)
             }
         }
-        .redacted(reason: model.isSkeleton ? .placeholder : [])
+        .loadingPlaceholder(model.isSkeleton)
         // #1021 Phase B: `.contain` (was `.ignore`) so a tappable pip's own
         // Button surfaces to VoiceOver as a real, navigable element — `.ignore`
         // would silently swallow every descendant, including the pip buttons

@@ -26,8 +26,9 @@
 // banner today.
 //
 // Loading state (Sudoku's `PracticeHubLoadingState`) deliberately stays in
-// the caller's CTA — the shell carries no state machine. Lets Minesweeper
-// opt out cleanly (no async generator, no shimmer threshold today).
+// the caller's CTA — the shell carries no state machine. Both games share
+// `PlaceholderThreshold` + `.loadingPlaceholder` (#1131); Minesweeper wires
+// the seam although its synchronous generator never crosses the threshold.
 
 public import SwiftUI
 

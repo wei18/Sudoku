@@ -1,6 +1,6 @@
 // PracticeHubViewModel — difficulty picker + draw + shimmer threshold.
 //
-// Per docs/designs/04-practice-hub.md. Shimmer (.redacted) is reserved for
+// Per docs/designs/04-practice-hub.md. Shimmer (.loadingPlaceholder) is reserved for
 // generator latencies > 100ms (design-system.md §Loading & Placeholder).
 // Sub-100ms operations skip any animation to avoid flash; > 500 ms would
 // switch to ProgressView but the generator p95 is already < 300 ms.
@@ -42,6 +42,11 @@ public final class PracticeHubViewModel {
 
     private let provider: any PuzzleProviderProtocol
     private let shimmerDelayNanos: UInt64
+    /// `motion.shimmer.delay` (100 ms) from the shared plan, in nanoseconds.
+    public static let designShimmerDelayNanos: UInt64 = {
+        let parts = ShimmerMotionPlan.Timing.design.delay.components
+        return UInt64(parts.seconds) * 1_000_000_000 + UInt64(parts.attoseconds / 1_000_000_000)
+    }()
     // #720 G1: fires when the player picks a new difficulty segment so the
     // composition root can persist it (mirrors `AudioSettingsModel`'s
     // injected setter closures). `nil` (previews / most unit tests) makes
@@ -50,7 +55,7 @@ public final class PracticeHubViewModel {
 
     public init(
         provider: any PuzzleProviderProtocol,
-        shimmerDelayNanos: UInt64 = 100_000_000,  // 100 ms
+        shimmerDelayNanos: UInt64 = PracticeHubViewModel.designShimmerDelayNanos,
         initialDifficulty: Difficulty = .medium,
         persistDifficulty: ((Difficulty) -> Void)? = nil,
         path: Binding<[AppRoute]>? = nil
@@ -78,22 +83,20 @@ public final class PracticeHubViewModel {
 
     public func drawPuzzle() async {
         loadingState = .drawingQuiet
-        let shimmerTask = Task { @MainActor [weak self, shimmerDelayNanos] in
-            // try?: Task.sleep cancellation is normal control flow (the
-            // outer drawPuzzle's defer cancels this shimmer task once the
-            // fetch resolves). M10 (issue #67) — not an error path.
-            try? await Task.sleep(nanoseconds: shimmerDelayNanos)
-            guard !Task.isCancelled else { return }
-            self?.promoteToShimmer()
-        }
-        defer { shimmerTask.cancel() }
-
-        do {
-            let envelope = try await provider.fetchPracticePool(difficulty: difficulty)
-            loadingState = .drawn(envelope)
-        } catch {
-            loadingState = .failed(String(describing: error))
-        }
+        // The 100 ms no-flash threshold is the shared `PlaceholderThreshold`
+        // (#1131); Minesweeper Practice runs the same seam.
+        await PlaceholderThreshold.run(
+            after: .nanoseconds(shimmerDelayNanos),
+            onCrossed: { [weak self] in self?.promoteToShimmer() },
+            operation: { [self] in
+                do {
+                    let envelope = try await provider.fetchPracticePool(difficulty: difficulty)
+                    loadingState = .drawn(envelope)
+                } catch {
+                    loadingState = .failed(String(describing: error))
+                }
+            }
+        )
     }
 
     public func playTapped() {

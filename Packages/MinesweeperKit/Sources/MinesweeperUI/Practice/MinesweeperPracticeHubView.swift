@@ -5,10 +5,11 @@
 // cards (filter slot, design.md §3.2 — built from
 // `MinesweeperPracticeCardsMapper`) and a "New Game" button (cta slot).
 // Mirrors Sudoku's Practice hub shape per
-// `feedback/minesweeper-mirrors-sudoku.md` but drops the shimmer state
-// machine — MS has no async generator today, so the CTA pushes the route
-// synchronously (single-state — a real gameplay difference, design.md §3.2,
-// not strong-armed into parity with Sudoku's 5-state draw machine).
+// `feedback/minesweeper-mirrors-sudoku.md`. #1131: MS shares Sudoku's
+// `PlaceholderThreshold` seam (the 100 ms no-flash threshold) but not its
+// 5-state draw machine — MS generates synchronously (design.md §3.2), so the
+// placeholder never actually crosses the threshold today; the seam is wired
+// so a slower generator needs no new UI work.
 // #885 owner adjudication (2026-07-18): CTA label unified to "New Game"
 // across both apps — was "Start" here, unlocalized (no catalog key
 // existed); Sudoku's side was "Draw new puzzle", wording specific to puzzle
@@ -24,6 +25,9 @@ public struct MinesweeperPracticeHubView: View {
     // #765: threads MS's theme through the hub, mirroring Sudoku's
     // `PracticeHubView` — see `tint(for:)` below.
     @Environment(\.theme) private var theme
+    // #1131: true once the route creation has outlived the shimmer threshold.
+    @State private var isShowingPlaceholder = false
+    @State private var isStarting = false
     // #1021 Phase C: gap between the 3 difficulty cards — content tier,
     // scales with Dynamic Type.
     @ScaledSpacing(.small) private var cardGap
@@ -99,8 +103,9 @@ public struct MinesweeperPracticeHubView: View {
                 boardSummary(difficulty)
                     .font(.caption)
                     .foregroundStyle(theme.text.secondary.resolved)
+                    .loadingPlaceholder(isShowingPlaceholder)
 
-                Button(action: start) {
+                Button { Task { await start() } } label: {
                     // #797 (CR round 2) fixed dark mode, mirroring Sudoku's
                     // PracticeHubView draw CTA: the prominent style's default
                     // white label failed AA against every difficulty tint there.
@@ -149,9 +154,20 @@ public struct MinesweeperPracticeHubView: View {
         }
     }
 
-    private func start() {
-        let seed = UInt64.random(in: .min ... .max)
-        path.append(.board(difficulty: difficulty, seed: seed, mode: .practice))
+    private func start() async {
+        guard !isStarting else { return }
+        isStarting = true
+        let route = await PlaceholderThreshold.run(
+            after: ShimmerMotionPlan.Timing.design.delay,
+            onCrossed: { isShowingPlaceholder = true },
+            operation: {
+                let seed = UInt64.random(in: .min ... .max)
+                return AppRoute.board(difficulty: difficulty, seed: seed, mode: .practice)
+            }
+        )
+        isShowingPlaceholder = false
+        isStarting = false
+        path.append(route)
     }
 
     // #595: the whole hint is one localized key `"%lld × %lld · %lld mines"` so the

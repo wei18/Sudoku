@@ -366,6 +366,10 @@ private func makeGameAppCore<Route: Hashable & Sendable>(
         bottomAccessory: { makeBottomAccessory() }
     )
     .environment(\.theme, config.theme)
+    // #1131: the app composition root is the ONLY place the loading shimmer
+    // goes live; leaf views default to `.frozen` so snapshots/captures stay
+    // deterministic (see `ShimmerClock`). Not in GameRoot: tests host that.
+    .environment(\.shimmerClock, .live)
     // #1058 P3a: `\.theme`'s level, which reaches the board cover content.
     .environment(\.bannerSession, bannerSession)
     // v2.3.7 boot sequence: UMP consent → AdMob SDK init, concurrent with
