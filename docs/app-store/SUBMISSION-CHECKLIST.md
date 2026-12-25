@@ -7,7 +7,7 @@ All source files live under `docs/app-store/`.
 
 ---
 
-## Step 0 — run the preflight gate FIRST (Leader-orderable, read-only)
+## Step 0 — run the preflight gate FIRST (Leader-orderable; read-only against ASC, but it can push a git `release/*` tag)
 
 A real 2026-07-28 submission attempt hit nine ASC-side prerequisites one at a
 time, each discovered only when a mutating call was already rejected — because

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-#MISE description="READ-ONLY submission readiness gate — checks the ASC-side prerequisites (release type, build attach, copyright, pricing, age rating, content rights, review contact, screenshots, IAP, stray reviewSubmissions) that App Review rejects a submission for, before anyone tries to submit. Exits non-zero if anything blocks. --fix auto-fills only copyright/releaseType/build-attach."
+#MISE description="Submission readiness gate — READ-ONLY against App Store Connect; it also runs release:tag, which can add and push a git release/* tag (#1061). Checks the ASC-side prerequisites (release type, build attach, copyright, pricing, age rating, content rights, review contact, screenshots, IAP, stray reviewSubmissions) that App Review rejects a submission for, before anyone tries to submit. Exits non-zero if anything blocks. --fix auto-fills only copyright/releaseType/build-attach."
 #USAGE arg "<app>" help="App to check (\"all\" = sudoku + minesweeper)" {
 #USAGE   choices "sudoku" "minesweeper" "all"
 #USAGE }

@@ -18,7 +18,7 @@ Terms: **user-owned** means only the user may do it (needs their Apple ID, a web
 
 `docs/v2/v2.5-readiness.md` is the v2.5 record. Do not use it for v2.6.
 
-## Step 1: run the preflight (read-only)
+## Step 1: run the preflight (read-only against ASC; it can push a git `release/*` tag)
 
 ```
 mise run preflight:submission <sudoku|minesweeper|all> <ios|macos|all>

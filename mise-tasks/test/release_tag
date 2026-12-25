@@ -17,10 +17,10 @@ REPO="$TMP/repo"
 git init -q "$REPO"
 git -C "$REPO" config user.email harness@example.invalid
 git -C "$REPO" config user.name harness
-git -C "$REPO" commit -q --allow-empty -m "uploaded build"
+git -C "$REPO" commit -q --no-gpg-sign --allow-empty -m "uploaded build"
 UPLOADED="$(git -C "$REPO" rev-parse HEAD)"
 git -C "$REPO" tag "tf/sudoku-ios/202701010000" "$UPLOADED"
-git -C "$REPO" commit -q --allow-empty -m "later work"
+git -C "$REPO" commit -q --no-gpg-sign --allow-empty -m "later work"
 OTHER="$(git -C "$REPO" rev-parse HEAD)"
 
 failures=0

@@ -57,7 +57,7 @@ Details for the l10n gate: `apple-dev-skills:ai-translated-localization`. For th
 | Task | What it does | Safety | Details |
 |---|---|---|---|
 | `mise run tf:upload <app\|all> <ios\|macos\|all> [--archive-only\|--i-am-sure]` | Archive, export, upload to TestFlight | archive and export safe; upload **gated** by `--i-am-sure` | `local-testflight-upload` |
-| `mise run preflight:submission <app\|all> <ios\|macos\|all> [--fix]` | Check App Store Connect submission prerequisites | read-only; `--fix` writes copyright, release type and build attachment only | `asc-ops-handoff` |
+| `mise run preflight:submission <app\|all> <ios\|macos\|all> [--fix]` | Check App Store Connect submission prerequisites | read-only against ASC, but runs `release:tag`, which can push a git `release/*` tag (#1061); `--fix` writes copyright, release type and build attachment only | `asc-ops-handoff` |
 | `mise run ck:schema <export\|validate\|deploy> --app <app> [--env e]` | Export, validate or deploy the CloudKit schema to Development | Development safe; Production is a Console step, **user-owned** | `cloudkit-schema-ops` |
 | `mise run store:capture [--app a] [--device d] [--verify]` | Capture the `03-board` store source from a live simulator | safe; builds and boots its own simulators | `appstore-screenshot-pipeline` |
 | `mise run store:screenshots build-ascspec [--verify-only]` | Build the App Store Connect screenshot frames | safe; needs macOS fonts and Pillow | `appstore-screenshot-pipeline` |
