@@ -87,6 +87,9 @@ public struct BoardControlCluster<Edit: View, Input: View>: View {
                 input
             }
         }
+        // §6 M11 entrance fade (#1133). Settled by default; see
+        // `BoardControlClusterEntranceMode` for the determinism contract.
+        .boardControlClusterEntrance()
     }
 }
 
