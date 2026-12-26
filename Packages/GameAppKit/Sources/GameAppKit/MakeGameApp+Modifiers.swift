@@ -22,15 +22,17 @@
 // #1054: DEBUG macOS builds also get the capture-window hook for the
 // ScreenCaptureKit glass probe (`UITestMacCaptureWindow.swift`).
 //
-// #1133: the live G4 cluster entrance fade is switched on here too.
+// #1131 / #1133: the app root's live-motion opt-ins (loading shimmer, G4
+// cluster entrance fade) are switched on here, side by side.
 
 internal import SwiftUI
 internal import GameShellUI
 internal import MonetizationUI
 
 extension View {
-    /// Applies the theme-tinted ATT primer sheet that every game's root view
-    /// carries. See file header for the #557 rationale.
+    /// Applies what every game's root view carries: the live-motion
+    /// environment (#1131 / #1133) and the theme-tinted ATT primer sheet.
+    /// See file header for the #557 rationale.
     @MainActor
     func universalRootModifiers(
         theme: any Theme,
@@ -42,14 +44,14 @@ extension View {
             // ScreenCaptureKit glass probe; a no-op without its launch argument.
             .uitestMacCaptureWindow()
             #endif
-            // #1133: the app composition root is the ONLY place the G4
-            // cluster entrance fade goes live; leaf views default to
+            // #1131 / #1133: the app composition root is the ONLY place
+            // wall-clock motion goes live; leaf views default to `.frozen` /
             // `.settled` so snapshots/captures stay deterministic (see
-            // `BoardControlClusterEntrance`). Here rather than beside
-            // `\.shimmerClock` in MakeGameApp.swift only because that file
-            // sits at the 400-line ceiling; this wraps the same `GameRoot`,
-            // so board covers and pushed boards inherit it alike.
-            .environment(\.boardControlClusterEntrance, .live)
+            // `ShimmerClock`, `BoardControlClusterEntranceMode`). Not in
+            // GameRoot: tests host that. This wraps `GameRoot`, so board
+            // covers and pushed boards inherit both.
+            .environment(\.shimmerClock, .live)
+            .environment(\.boardControlClusterEntranceMode, .live)
             .attPrimerSheet(
                 attPrimer,
                 accentColor: theme.accent.primary.resolved,

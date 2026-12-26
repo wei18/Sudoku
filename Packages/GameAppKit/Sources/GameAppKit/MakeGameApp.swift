@@ -368,10 +368,8 @@ private func makeGameAppCore<Route: Hashable & Sendable>(
     .environment(\.theme, config.theme)
     // #1058 P3a: `\.theme`'s level, which reaches the board cover content.
     .environment(\.bannerSession, bannerSession)
-    // #1131: the app composition root is the ONLY place the loading shimmer
-    // goes live; leaf views default to `.frozen` so snapshots/captures stay
-    // deterministic (see `ShimmerClock`). Not in GameRoot: tests host that.
-    .environment(\.shimmerClock, .live)
+    // #1131 / #1133: wall-clock motion (shimmer, G4 entrance) goes live in
+    // `universalRootModifiers` below, the app root's single opt-in site.
     // v2.3.7 boot sequence: UMP consent → AdMob SDK init, concurrent with
     // first-frame rendering. `.onAppear { Task { … } }` not `.task { … }`: this is
     // an app-root composition bootstrap, the position where the #361 Xcode 26 `.task`
