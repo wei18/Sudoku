@@ -253,8 +253,10 @@ plain content-layer text.
 
 **State variants (5-state draw machine, unchanged from pre-3.0 —
 `PracticeHubView.swift:144-176`):** `idle` (hint `"{difficulty} · ready"`) /
-`drawingQuiet` (<100ms, no indicator) / `drawingShimmer` (>100ms, `.redacted`
-placeholder, a11y label `"Loading"`, `.updatesFrequently`) / `drawn` (hint
+`drawingQuiet` (<100ms, no indicator) / `drawingShimmer` (>100ms,
+`.loadingPlaceholder(true)` — the #1131 M7 shimmer band over the same
+`.redacted` placeholder — a11y label `"Loading"`, `.updatesFrequently`) /
+`drawn` (hint
 `"{difficulty} · {puzzleId}"`) / `failed(reason)` (inline caption, button
 re-enabled, no navigation — a11y id `sudoku.practiceHub.failure`; anchors
 `App/SudokuE2ETests/SudokuE2ETests.swift`'s host-driven E2E coverage). The
@@ -914,7 +916,8 @@ sheet/overlay; the two GC rows' presentations are covered above.
 - **Loading** — `ProgressModel.isLoading == true` (seeded on VM init before
   `bootstrap()` lands, AND re-entered on every `refresh()` re-fetch — #1021
   CR2 M1): both the bests section and the calendar section render
-  `.redacted(reason: .placeholder)` (`ProgressScreen.swift:77,100`) —
+  `.loadingPlaceholder(model.isLoading)` (`ProgressScreen.swift:77,100`) —
+  the #1131 M7 shimmer band over the same `.redacted` placeholder —
   the screen never blocks on the fetch. #1021 CR2 M2 (VoiceOver honesty —
   `.redacted` hides placeholder text visually but does NOT change what
   VoiceOver reads): each `PersonalBestRow` swaps its WHOLE combined label to
