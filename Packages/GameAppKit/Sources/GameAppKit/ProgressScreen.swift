@@ -74,7 +74,7 @@ public struct ProgressScreen<Route: Hashable & Sendable>: View {
                 }
             }
         }
-        .redacted(reason: model.isLoading ? .placeholder : [])
+        .loadingPlaceholder(model.isLoading)
     }
 
     // MARK: - Streak calendar
@@ -97,7 +97,7 @@ public struct ProgressScreen<Route: Hashable & Sendable>: View {
                 )
             }
         }
-        .redacted(reason: model.isLoading ? .placeholder : [])
+        .loadingPlaceholder(model.isLoading)
     }
 
     // MARK: - Game Center entry points

@@ -3,8 +3,8 @@
 //
 // Per docs/designs/04-practice-hub.md + design.md v3 §3.2. The "New Game"
 // CTA disables itself during draws; sub-100 ms draws skip indicators (no
-// flash), >100 ms draws redact the puzzle-id hint (.redacted(reason:
-// .placeholder)). #885 owner adjudication (2026-07-18): CTA label unified to
+// flash), >100 ms draws redact the puzzle-id hint
+// (`.loadingPlaceholder`, #1131). #885 owner adjudication (2026-07-18): CTA label unified to
 // "New Game" across both apps — was "Draw new puzzle" here, Sudoku-specific
 // wording that would misdescribe Minesweeper's board generation.
 //
@@ -148,7 +148,7 @@ public struct PracticeHubView: View {
         case .drawingShimmer:
             Text("placeholder placeholder placeholder")
                 .font(.caption)
-                .redacted(reason: .placeholder)
+                .loadingPlaceholder(true)
                 .accessibilityLabel("Loading")
                 .accessibilityAddTraits(.updatesFrequently)
         case .drawn(let envelope):
