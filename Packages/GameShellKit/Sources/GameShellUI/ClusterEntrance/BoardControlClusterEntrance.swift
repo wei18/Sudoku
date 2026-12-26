@@ -8,8 +8,16 @@
 // the fade on every resume and every resize. So the board's ROOT carries the
 // latch (`boardControlClusterEntranceScope()`, outside every conditional) and
 // publishes "entered" to whichever cluster is mounted; the cluster only
-// renders that value. M11 is an entrance "as the board settles", once per
-// board.
+// renders that value. M11 is an entrance "as the board settles": at most once
+// per board (zero times if the board opens with an overlay already up — the
+// latch flips on the board's appear, not the cluster's).
+//
+// Why the board views and not the shared hosts (`GameModalContent`,
+// `RootShellView`'s destination): the hosts wrap each game's board LOADER, so
+// a scope there would latch while the loading state shows and the cluster
+// would arrive already opaque. The board view is the first view that appears
+// together with the cluster. Each game's board view therefore carries one
+// `.boardControlClusterEntranceScope()` line.
 
 public import SwiftUI
 
@@ -56,25 +64,26 @@ extension EnvironmentValues {
 public extension View {
     /// Owns the board's cluster-entrance latch. Apply once, at the board
     /// view's root, outside the size-class branch and the overlay conditional,
-    /// so the fade plays once per board and never on resume or resize.
+    /// so the fade plays at most once per board and never on resume or resize.
     func boardControlClusterEntranceScope() -> some View {
         modifier(BoardControlClusterEntranceScope())
     }
 }
 
 extension View {
-    /// The cluster's side: renders the scope's latch as opacity. Changes
-    /// opacity only and adds no `.allowsHitTesting`.
+    /// The cluster's side: renders the scope's latch as opacity.
+    ///
+    /// Never gates input beyond the fade: opacity only, no
+    /// `.allowsHitTesting`. From the scope's `onAppear` on, the model value is
+    /// "entered" and the animation interpolates only the rendered opacity.
+    /// Before that `onAppear` the cluster is at opacity 0, which SwiftUI does
+    /// not hit-test, so any input dead zone is at most that first pass —
+    /// inside the cover / push transition.
     func boardControlClusterEntrance() -> some View {
         modifier(BoardControlClusterEntranceOpacity())
     }
 }
 
-/// Never gates input beyond the fade. From the scope's `onAppear` on, the
-/// model value is "entered" and the animation interpolates only the rendered
-/// opacity. Before that `onAppear` the cluster is at opacity 0, which SwiftUI
-/// does not hit-test, so any input dead zone is at most that first pass —
-/// inside the cover / push transition.
 private struct BoardControlClusterEntranceScope: ViewModifier {
     @Environment(\.boardControlClusterEntranceMode) private var mode
     // Read even though M11 ignores it today, so a future Reduce Motion form in

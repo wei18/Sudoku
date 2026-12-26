@@ -117,8 +117,8 @@ public struct BoardView: View {
             }
         }
         // #1133: §6 M11 cluster entrance fade, latched here — above the
-        // size-class branch and the overlay-gated digit pad — so it plays once
-        // per board, never on resume or resize. Mirrored in MinesweeperBoardView.
+        // size-class branch and the overlay-gated digit pad — so it plays at
+        // most once per board, never on resume or resize. Mirrored in MinesweeperBoardView.
         .boardControlClusterEntranceScope()
         // #1022: the blanket screen margin is GONE from here — design.md §3.4
         // puts the board edge-to-edge, and a padding here would inset it by

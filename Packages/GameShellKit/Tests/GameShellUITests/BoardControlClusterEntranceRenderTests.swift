@@ -3,6 +3,11 @@
 //
 // Offscreen NSHostingView captures compared pixel-for-pixel against the same
 // content with no entrance modifiers at all (what shipped before #1133).
+//
+// The `.live` path (scope latches on appear, fade ends opaque) is NOT pinned
+// here: it needs the main run loop turning, and spinning it inside `swift
+// test` either holds the main actor long enough to fail other suites' timing
+// tests or, awaited in slices, never latched. A simulator check owns it.
 
 import SwiftUI
 import Testing
