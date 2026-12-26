@@ -21,6 +21,8 @@
 //
 // #1054: DEBUG macOS builds also get the capture-window hook for the
 // ScreenCaptureKit glass probe (`UITestMacCaptureWindow.swift`).
+//
+// #1133: the live G4 cluster entrance fade is switched on here too.
 
 internal import SwiftUI
 internal import GameShellUI
@@ -40,6 +42,14 @@ extension View {
             // ScreenCaptureKit glass probe; a no-op without its launch argument.
             .uitestMacCaptureWindow()
             #endif
+            // #1133: the app composition root is the ONLY place the G4
+            // cluster entrance fade goes live; leaf views default to
+            // `.settled` so snapshots/captures stay deterministic (see
+            // `BoardControlClusterEntrance`). Here rather than beside
+            // `\.shimmerClock` in MakeGameApp.swift only because that file
+            // sits at the 400-line ceiling; this wraps the same `GameRoot`,
+            // so board covers and pushed boards inherit it alike.
+            .environment(\.boardControlClusterEntrance, .live)
             .attPrimerSheet(
                 attPrimer,
                 accentColor: theme.accent.primary.resolved,
