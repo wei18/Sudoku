@@ -24,7 +24,7 @@
 //   - `opensBoard` (#1132): whether that tap pushes a board. Only then does it
 //     go through `openBoard` (on iOS the root presents the pushed board from
 //     this card instead of pushing it). Other destinations, such as a
-//     completed card's review, push as usual. Defaults to `true`.
+//     completed card's review, push as usual. Required.
 //   - the `header` slot (#840): rendered ABOVE the content in every state —
 //     idle/loading/loaded/empty/failed — the same injected-slot shape the
 //     retired HOME scaffold used. Defaults to `EmptyView` so existing callers
@@ -94,7 +94,7 @@ where Item: Hashable & Sendable & Identifiable, Card: View, Failure: View, Empty
         @ViewBuilder failure: @escaping (String) -> Failure = { _ in Color.clear },
         @ViewBuilder empty: @escaping () -> Empty = { Color.clear },
         onItemTap: @escaping (Item) -> Void,
-        opensBoard: @escaping (Item) -> Bool = { _ in true },
+        opensBoard: @escaping (Item) -> Bool,
         @ViewBuilder header: () -> Header = { EmptyView() },
         @ViewBuilder loading: @escaping () -> Loading = { ProgressView().controlSize(.large) }
     ) {

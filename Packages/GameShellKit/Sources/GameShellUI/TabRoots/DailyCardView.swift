@@ -84,16 +84,14 @@ public struct DailyCardContent: View {
     private static let thumbnailHeight: CGFloat = 64
 
     public var body: some View {
-        // #1021 CR2 MINOR: only apply `.accessibilityIdentifier` when the
-        // model actually carries one — an empty-string id (the old `?? ""`
-        // fallback) is still a REAL identifier to XCUITest/AX-inspector
-        // queries, so an unset card could accidentally match a `""` lookup
-        // instead of genuinely having none.
-        if let id = model.accessibilityIdentifier {
-            cardBody.accessibilityIdentifier(id)
-        } else {
-            cardBody
-        }
+        // #1021 CR2 MINOR: an empty-string id is still a REAL identifier to
+        // XCUITest queries, so it is disabled rather than set when the model
+        // has none. #1132: not an `if`, which would rebuild the zoom source
+        // when a card completes while the cover shrinks into it.
+        cardBody.accessibilityIdentifier(
+            model.accessibilityIdentifier ?? "",
+            isEnabled: model.accessibilityIdentifier != nil
+        )
     }
 
     private var cardBody: some View {
@@ -137,17 +135,8 @@ public struct DailyCardContent: View {
         return Self.thumbnailHeight * CGFloat(columns) / CGFloat(rows)
     }
 
-    /// #1132: only a real thumbnail is a zoom source.
     @ViewBuilder
     private var thumbnail: some View {
-        if model.isSkeleton {
-            preview
-        } else {
-            preview.boardZoomSource(.daily(model.id))
-        }
-    }
-
-    private var preview: some View {
         Group {
             if !model.isSkeleton, let preview = model.preview {
                 BoardPreviewView(preview: preview)
@@ -156,6 +145,7 @@ public struct DailyCardContent: View {
             }
         }
         .frame(width: thumbnailWidth, height: Self.thumbnailHeight)
+        .boardZoomSource(.daily(model.id))
     }
 }
 

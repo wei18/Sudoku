@@ -51,7 +51,7 @@ extension View {
             // `ShimmerClock`, `BoardControlClusterEntranceMode`,
             // `BoardZoomMode`). Not in
             // GameRoot: tests host that. This wraps `GameRoot`, so board
-            // covers and pushed boards inherit both.
+            // covers and pushed boards inherit them.
             .environment(\.shimmerClock, .live)
             .environment(\.boardControlClusterEntranceMode, .live)
             .environment(\.boardZoomMode, .live)

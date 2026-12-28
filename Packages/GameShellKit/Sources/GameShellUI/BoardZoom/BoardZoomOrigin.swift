@@ -17,11 +17,11 @@ public final class BoardZoomOrigin {
     }
 }
 
-/// What hub views call. Without an origin (previews, snapshots) it just runs
-/// the action.
+/// What hub views call. Without an origin (macOS, previews, snapshots) it just
+/// runs the action.
 ///
 /// Only for taps that push a BOARD: on iOS the root presents whatever is pushed
-/// inside `action` as the board cover, and stores no path.
+/// inside `action` as the board cover. `GameRoot` injects an origin on iOS only.
 public struct BoardZoomOpener: Sendable {
     private let origin: BoardZoomOrigin?
 

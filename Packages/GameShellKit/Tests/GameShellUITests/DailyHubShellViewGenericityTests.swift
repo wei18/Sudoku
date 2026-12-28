@@ -36,7 +36,8 @@ struct DailyHubShellViewGenericityTests {
             ]),
             card: { item in Text(item.id) },
             failure: { reason in Text(reason) },
-            onItemTap: { _ in }
+            onItemTap: { _ in },
+            opensBoard: { _ in true }
         )
         _ = shell
     }
@@ -50,7 +51,8 @@ struct DailyHubShellViewGenericityTests {
             state: HubLoadState<OtherItem>.empty,
             card: { item in Text(item.label) },
             failure: { reason in Text(reason) },
-            onItemTap: { _ in }
+            onItemTap: { _ in },
+            opensBoard: { _ in true }
         )
         _ = shell
     }
@@ -62,7 +64,8 @@ struct DailyHubShellViewGenericityTests {
             state: HubLoadState<SentinelItem>.failed("boom"),
             card: { item in Text(item.id) },
             failure: { reason in Text("failure: \(reason)") },
-            onItemTap: { _ in }
+            onItemTap: { _ in },
+            opensBoard: { _ in true }
         )
         _ = shell
     }

@@ -99,7 +99,6 @@ public struct GameRoot<Route: Hashable & Sendable, TabRoot: View, Accessory: Vie
 
     // #1132: one namespace for the hub thumbnails and the board cover.
     @Namespace private var zoomNamespace
-    @Environment(\.boardZoomMode) private var zoomMode
 
     @Environment(\.scenePhase) private var scenePhase
 
@@ -220,14 +219,10 @@ public struct GameRoot<Route: Hashable & Sendable, TabRoot: View, Accessory: Vie
                     // #1132: the namespace goes outside the destination
                     // modifier, which reads it.
                     .boardZoomDestination(source: viewModel.boardZoomSource)
-                    .environment(\.boardZoomNamespace, liveZoomNamespace)
+                    .environment(\.boardZoomNamespace, zoomNamespace)
                 }
             }
             #endif
-    }
-
-    private var liveZoomNamespace: Namespace.ID? {
-        zoomMode == .live ? zoomNamespace : nil
     }
 
     private var shellContent: some View {
@@ -272,8 +267,11 @@ public struct GameRoot<Route: Hashable & Sendable, TabRoot: View, Accessory: Vie
         // via `accessoryLease` above.
         .environment(\.bannerAccessoryLease, accessoryLease)
         // #1132: the thumbnails' side of the zoom.
-        .environment(\.boardZoomNamespace, liveZoomNamespace)
+        .environment(\.boardZoomNamespace, zoomNamespace)
+        // iOS only: on macOS the push IS the board and must be stored.
+        #if os(iOS)
         .environment(\.openBoard, BoardZoomOpener(origin: viewModel.zoomOrigin))
+        #endif
     }
 }
 

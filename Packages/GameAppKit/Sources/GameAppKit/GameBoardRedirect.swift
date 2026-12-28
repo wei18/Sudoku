@@ -4,9 +4,7 @@
 //
 // SDD-003 Epic 1: board routes used to be NavigationStack pushes. They are
 // now fullScreenCover modals (R1.1). Hub VMs still call `path.append(.board(...))`
-// — touching all hub VMs is a larger, riskier change. A hub CARD tap never gets
-// here (#1132, `GameRootViewModel+BoardZoom`); the resume pill, deep links and
-// other non-card pushes do. Instead, `LiveRouteFactory`
+// — touching all hub VMs is a larger, riskier change. Instead, `LiveRouteFactory`
 // returns this redirect view for board routes: it fires `onPresent()` (which
 // calls `GameRootViewModel.presentGame(route:)`) then removes the route from the
 // navigation path, producing a seamless transition from push to modal.
@@ -14,6 +12,10 @@
 // The `path` binding handed to the destination is the path of the TAB the route
 // was pushed into (#1020); clearing the last entry returns that tab to its root
 // while the fullScreenCover appears on top.
+//
+// #1132: a hub card open on iOS normally never gets here
+// (`GameRootViewModel+BoardZoom`); the resume pill, deep links and other
+// pushes do.
 
 public import SwiftUI
 

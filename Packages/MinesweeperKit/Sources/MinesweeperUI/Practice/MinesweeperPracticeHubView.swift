@@ -159,17 +159,19 @@ public struct MinesweeperPracticeHubView: View {
     private func start() async {
         guard !isStarting else { return }
         isStarting = true
+        // #1132: the player can pick another card while this runs.
+        let chosen = difficulty
         let route = await PlaceholderThreshold.run(
             after: ShimmerMotionPlan.Timing.design.delay,
             onCrossed: { isShowingPlaceholder = true },
             operation: {
                 let seed = UInt64.random(in: .min ... .max)
-                return AppRoute.board(difficulty: difficulty, seed: seed, mode: .practice)
+                return AppRoute.board(difficulty: chosen, seed: seed, mode: .practice)
             }
         )
         isShowingPlaceholder = false
         isStarting = false
-        openBoard(from: .practice(difficulty.rawValue)) { path.append(route) }
+        openBoard(from: .practice(chosen.rawValue)) { path.append(route) }
     }
 
     // #595: the whole hint is one localized key `"%lld × %lld · %lld mines"` so the

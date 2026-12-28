@@ -1,5 +1,5 @@
-// #1132: how a board opens from a hub card (iOS: straight into the cover, path
-// untouched) and which thumbnail, if any, the cover zooms from.
+// #1132: how a board opens from a hub card (with an origin, as on iOS: straight
+// into the cover, path untouched) and which thumbnail the cover zooms from.
 
 import Foundation
 import Testing
@@ -64,19 +64,23 @@ private struct ZoomStubGameCenter: GameCenterClient {
 }
 
 @MainActor
-private func makeViewModel(opensBoardsInCover: Bool = true) -> GameRootViewModel<ZoomRoute> {
-    let viewModel = GameRootViewModel<ZoomRoute>(
+private func makeViewModel() -> GameRootViewModel<ZoomRoute> {
+    GameRootViewModel<ZoomRoute>(
         gameCenter: ZoomStubGameCenter(),
         persistence: ZoomStubPersistence()
     )
-    viewModel.opensBoardsInCover = opensBoardsInCover
-    return viewModel
 }
 
+/// A hub card tap with the opener `GameRoot` injects on iOS.
 @MainActor
-private func openFromCard(_ viewModel: GameRootViewModel<ZoomRoute>, _ route: ZoomRoute) {
-    BoardZoomOpener(origin: viewModel.zoomOrigin)(from: .daily("p1")) {
-        viewModel.setPath([route], for: .today)
+private func openFromCard(
+    _ viewModel: GameRootViewModel<ZoomRoute>,
+    _ route: ZoomRoute,
+    card: String = "p1",
+    tab: AppTab = .today
+) {
+    BoardZoomOpener(origin: viewModel.zoomOrigin)(from: .daily(card)) {
+        viewModel.setPath(viewModel.path(for: tab) + [route], for: tab)
     }
 }
 
@@ -85,8 +89,9 @@ private func openFromCard(_ viewModel: GameRootViewModel<ZoomRoute>, _ route: Zo
 struct BoardZoomPresentationTests {
 
     private let board = ZoomRoute.board(puzzleId: "p1")
+    private let other = ZoomRoute.board(puzzleId: "p2")
 
-    @Test("in cover mode a card open presents at once and leaves the path alone")
+    @Test("a card open presents at once and leaves the path alone")
     func cardOpenPresentsWithoutPushing() {
         let viewModel = makeViewModel()
 
@@ -97,9 +102,65 @@ struct BoardZoomPresentationTests {
         #expect(viewModel.boardZoomSource == .daily("p1"))
         #expect(viewModel.path(for: .today).isEmpty)
         #expect(viewModel.sessionTeardownCount == 0)
+    }
+
+    @Test("dismissal keeps the source to shrink into; the next board has none")
+    func dismissKeepsSourceAndNextBoardHasNone() {
+        let viewModel = makeViewModel()
+        openFromCard(viewModel, board)
 
         viewModel.dismissGame()
-        #expect(viewModel.boardZoomSource == .daily("p1"), "the cover shrinks back into it")
+        #expect(viewModel.boardZoomSource == .daily("p1"))
+
+        viewModel.presentGame(route: other) // Next / Play Again
+        #expect(viewModel.boardZoomSource == nil)
+    }
+
+    @Test("a second card open keeps the first board and source")
+    func doubleOpenKeepsFirst() {
+        let viewModel = makeViewModel()
+        openFromCard(viewModel, board)
+
+        openFromCard(viewModel, other, card: "p2")
+
+        #expect(viewModel.activeGameRoute == board)
+        #expect(viewModel.boardZoomSource == .daily("p1"))
+        #expect(viewModel.path(for: .today).isEmpty)
+    }
+
+    @Test("a late card open does not replace a board presented another way")
+    func openWhilePresentedChangesNothing() {
+        let viewModel = makeViewModel()
+        viewModel.presentGame(route: board)
+
+        openFromCard(viewModel, other)
+
+        #expect(viewModel.activeGameRoute == board)
+        #expect(viewModel.boardZoomSource == nil)
+        #expect(viewModel.path(for: .today).isEmpty)
+    }
+
+    @Test("an open on a tab the player left pushes, with no source")
+    func unselectedTabPushes() {
+        let viewModel = makeViewModel()
+
+        openFromCard(viewModel, board, tab: .practice)
+
+        #expect(viewModel.path(for: .practice) == [board])
+        #expect(!viewModel.isGamePresented)
+        #expect(viewModel.boardZoomSource == nil)
+    }
+
+    @Test("an open over a pushed screen pushes, with no source")
+    func nonEmptyPathPushes() {
+        let viewModel = makeViewModel()
+        viewModel.setPath([other], for: .today)
+
+        openFromCard(viewModel, board)
+
+        #expect(viewModel.path(for: .today) == [other, board])
+        #expect(!viewModel.isGamePresented)
+        #expect(viewModel.boardZoomSource == nil)
     }
 
     @Test("the same route pushed without a card (resume pill) goes through the path, with no source")
@@ -128,34 +189,11 @@ struct BoardZoomPresentationTests {
         #expect(viewModel.boardZoomSource == nil)
     }
 
-    @Test("replacing the board on screen retires its source")
-    func replacementRetiresSource() {
+    @Test("with the origin-less opener (macOS) a card open just pushes")
+    func originlessOpenerPushes() {
         let viewModel = makeViewModel()
-        openFromCard(viewModel, board)
 
-        viewModel.presentGame(route: .board(puzzleId: "p2"))
-        #expect(viewModel.activeGameRoute == .board(puzzleId: "p2"))
-        #expect(viewModel.boardZoomSource == .retired)
-
-        viewModel.presentGame(route: .board(puzzleId: "p3"))
-        #expect(viewModel.boardZoomSource == .retired)
-    }
-
-    @Test("replacing a board that had no source leaves it without one")
-    func replacementOfSourcelessBoardStaysNil() {
-        let viewModel = makeViewModel()
-        viewModel.presentGame(route: board)
-
-        viewModel.presentGame(route: .board(puzzleId: "p2"))
-
-        #expect(viewModel.boardZoomSource == nil)
-    }
-
-    @Test("where the push is the board (macOS) a card open just pushes")
-    func pushModeStoresThePath() {
-        let viewModel = makeViewModel(opensBoardsInCover: false)
-
-        openFromCard(viewModel, board)
+        BoardZoomOpener()(from: .daily("p1")) { viewModel.setPath([board], for: .today) }
 
         #expect(viewModel.path(for: .today) == [board])
         #expect(!viewModel.isGamePresented)

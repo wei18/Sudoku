@@ -87,8 +87,11 @@ side-effect, not a route (issue #49, 2026-05-20; see `GC-DASHBOARD` in
 **Two presentation contexts, one route table:**
 
 - **iOS (compact):** hubs (`HOME`/`SUD-DAILY-HUB`/`MS-DAILY-HUB`/etc.) push
-  routes onto a `NavigationStack`. Board routes are intercepted by
-  `GameBoardRedirect` (`GameAppKit/GameBoardRedirect.swift`): the redirect
+  routes onto a `NavigationStack`. A board opened from a card on the visible
+  hub skips the stack: `GameRootViewModel.setPath` presents it directly, so the card's
+  thumbnail stays on screen as the zoom source (#1132). Every other board
+  route (resume pill, deep link) is intercepted by `GameBoardRedirect`
+  (`GameAppKit/GameBoardRedirect.swift`): the redirect
   view pops itself off the stack in `.onAppear` and instead calls
   `GameRootViewModel.presentGame(route:)`, which flips `activeGameRoute` +
   `isGamePresented` → `GameRoot` renders the board inside a
