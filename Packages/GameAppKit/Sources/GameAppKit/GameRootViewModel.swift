@@ -61,7 +61,7 @@ public final class GameRootViewModel<Route: Hashable & Sendable> {
     // MARK: - Epic 1: Modal game presentation (SDD-003)
 
     /// The route currently presented as a fullScreenCover game modal.
-    /// Set by `presentGame(route:)`; cleared by `dismissGame()`.
+    /// Set by `present(_:from:)`; cleared by `dismissGame()`.
     public private(set) var activeGameRoute: Route?
 
     /// Drives the `.fullScreenCover(isPresented:)` binding in `GameRoot`.
@@ -226,7 +226,7 @@ public final class GameRootViewModel<Route: Hashable & Sendable> {
     ) {
         if newPath.count < path(for: tab).count {
             handlePathShrink(persistJoin: persistJoin)
-        } else if newPath.count > path(for: tab).count, presentFromCard(newPath, for: tab) {
+        } else if newPath.count > path(for: tab).count, consumeCardOpen(newPath, for: tab) {
             return
         }
         paths[tab] = newPath
@@ -275,7 +275,7 @@ public final class GameRootViewModel<Route: Hashable & Sendable> {
 
     /// Present a game board as a fullScreenCover modal. Called by
     /// `GameBoardRedirect` and by Next / Play Again; a hub card open goes
-    /// through `presentFromCard`.
+    /// through `consumeCardOpen`.
     public func presentGame(route: Route) {
         present(route, from: nil)
     }

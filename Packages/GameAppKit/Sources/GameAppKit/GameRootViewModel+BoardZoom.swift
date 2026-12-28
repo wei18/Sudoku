@@ -11,8 +11,9 @@ import GameShellUI
 
 extension GameRootViewModel {
 
-    /// `true` when `newPath` is a card's board open that must not be stored.
-    func presentFromCard(_ newPath: [Route], for tab: AppTab) -> Bool {
+    /// `true` when `newPath` is a card's board open that must not be stored:
+    /// it was presented, or dropped because a board is already up.
+    func consumeCardOpen(_ newPath: [Route], for tab: AppTab) -> Bool {
         guard let source = zoomOrigin.current, let route = newPath.last else { return false }
         // A double tap, or a Practice draw that lands late, must not replace a
         // running board.
