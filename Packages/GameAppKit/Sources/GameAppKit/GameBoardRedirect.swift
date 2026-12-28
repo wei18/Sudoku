@@ -4,7 +4,9 @@
 //
 // SDD-003 Epic 1: board routes used to be NavigationStack pushes. They are
 // now fullScreenCover modals (R1.1). Hub VMs still call `path.append(.board(...))`
-// — touching all hub VMs is a larger, riskier change. Instead, `LiveRouteFactory`
+// — touching all hub VMs is a larger, riskier change. A hub CARD tap never gets
+// here (#1132, `GameRootViewModel+BoardZoom`); the resume pill, deep links and
+// other non-card pushes do. Instead, `LiveRouteFactory`
 // returns this redirect view for board routes: it fires `onPresent()` (which
 // calls `GameRootViewModel.presentGame(route:)`) then removes the route from the
 // navigation path, producing a seamless transition from push to modal.

@@ -25,6 +25,7 @@ public struct MinesweeperPracticeHubView: View {
     // #765: threads MS's theme through the hub, mirroring Sudoku's
     // `PracticeHubView` — see `tint(for:)` below.
     @Environment(\.theme) private var theme
+    @Environment(\.openBoard) private var openBoard
     // #1131: true once the route creation has outlived the shimmer threshold.
     @State private var isShowingPlaceholder = false
     @State private var isStarting = false
@@ -168,7 +169,7 @@ public struct MinesweeperPracticeHubView: View {
         )
         isShowingPlaceholder = false
         isStarting = false
-        path.append(route)
+        openBoard(from: .practice(difficulty.rawValue)) { path.append(route) }
     }
 
     // #595: the whole hint is one localized key `"%lld × %lld · %lld mines"` so the

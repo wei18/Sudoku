@@ -57,6 +57,7 @@ public struct PracticeDifficultyCardView: View {
                 HStack(spacing: contentGap) {
                     BoardPreviewView(preview: model.preview)
                         .frame(height: Self.thumbnailHeight)
+                        .boardZoomSource(.practice(model.id))
 
                     VStack(alignment: .leading, spacing: contentGap) {
                         Text(model.title)

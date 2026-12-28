@@ -62,12 +62,12 @@ public final class GameRootViewModel<Route: Hashable & Sendable> {
 
     /// The route currently presented as a fullScreenCover game modal.
     /// Set by `presentGame(route:)`; cleared by `dismissGame()`.
-    public private(set) var activeGameRoute: Route?
+    public internal(set) var activeGameRoute: Route?
 
     /// Drives the `.fullScreenCover(isPresented:)` binding in `GameRoot`.
     /// Separate from `activeGameRoute` so SwiftUI can animate the dismiss before
     /// the route is cleared.
-    public private(set) var isGamePresented: Bool = false
+    public internal(set) var isGamePresented: Bool = false
 
     /// Increments every time a game session tears down — the iOS modal
     /// dismiss (`dismissGame()`) or the macOS `path`-pop teardown (via
@@ -78,6 +78,13 @@ public final class GameRootViewModel<Route: Hashable & Sendable> {
     /// a `fullScreenCover` dismisses (#761: sim-verified — no re-fire on the
     /// real Close → Leave flow, only on the board's own transient open/close).
     public private(set) var sessionTeardownCount: Int = 0
+
+    // #1132: see `GameRootViewModel+BoardZoom.swift`.
+    let zoomOrigin = BoardZoomOrigin()
+    /// The thumbnail the presented board zooms from; `nil` = plain cover.
+    var boardZoomSource: BoardZoomSourceID?
+    /// Settable so macOS tests can drive the iOS open path.
+    var opensBoardsInCover = GameRootViewModel.platformOpensBoardsInCover
 
     // MARK: - Game Center signed-out alert (#513 fix)
 
@@ -221,6 +228,8 @@ public final class GameRootViewModel<Route: Hashable & Sendable> {
     ) {
         if newPath.count < path(for: tab).count {
             handlePathShrink(persistJoin: persistJoin)
+        } else if newPath.count > path(for: tab).count, presentFromCard(newPath) {
+            return
         }
         paths[tab] = newPath
     }
@@ -270,8 +279,7 @@ public final class GameRootViewModel<Route: Hashable & Sendable> {
     /// hub VMs (DailyHub / PracticeHub) when the player taps a board card.
     /// Replaces the former `path.append(boardRoute)` pattern.
     public func presentGame(route: Route) {
-        activeGameRoute = route
-        isGamePresented = true
+        present(route, from: nil)
     }
 
     /// Dismiss the modal game. Called by SwiftUI's `isPresented` binding setter

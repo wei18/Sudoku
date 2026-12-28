@@ -137,8 +137,17 @@ public struct DailyCardContent: View {
         return Self.thumbnailHeight * CGFloat(columns) / CGFloat(rows)
     }
 
+    /// #1132: only a real thumbnail is a zoom source.
     @ViewBuilder
     private var thumbnail: some View {
+        if model.isSkeleton {
+            preview
+        } else {
+            preview.boardZoomSource(.daily(model.id))
+        }
+    }
+
+    private var preview: some View {
         Group {
             if !model.isSkeleton, let preview = model.preview {
                 BoardPreviewView(preview: preview)

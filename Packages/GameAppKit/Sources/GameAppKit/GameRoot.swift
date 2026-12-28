@@ -23,7 +23,9 @@
 //
 // SDD-003 Epic 1 — Modal game presentation:
 // Board routes are presented as fullScreenCover modals (R1.1).
-// Hub VMs call `viewModel.presentGame(route:)` instead of `path.append(boardRoute)`.
+// Hub VMs still `path.append(boardRoute)`. On iOS a card tap is intercepted
+// before the path is stored (#1132, `GameRootViewModel+BoardZoom`); the resume
+// pill and deep links push for real and `GameBoardRedirect` presents them.
 // The Pause overlay's Leave button now handles the leave flow directly (no separate
 // confirmationDialog — Epic 2 replaced by the unified pause menu).
 //
@@ -94,6 +96,10 @@ public struct GameRoot<Route: Hashable & Sendable, TabRoot: View, Accessory: Vie
     // injecting it here (not in GameShellKit) is what keeps GameShellKit
     // itself zero-dependency on monetization types.
     @State private var accessoryLease = BannerSlotLease()
+
+    // #1132: one namespace for the hub thumbnails and the board cover.
+    @Namespace private var zoomNamespace
+    @Environment(\.boardZoomMode) private var zoomMode
 
     @Environment(\.scenePhase) private var scenePhase
 
@@ -186,8 +192,9 @@ public struct GameRoot<Route: Hashable & Sendable, TabRoot: View, Accessory: Vie
             .fullScreenCover(isPresented: Binding(
                 get: { viewModel.isGamePresented },
                 set: { presented in
-                    // fullScreenCover doesn't support interactive dismiss by default,
-                    // so in practice this setter only fires when we set it to `false`.
+                    // A plain fullScreenCover has no interactive dismiss, and the
+                    // #1132 zoom (which adds one) disables it, so in practice this
+                    // setter only fires when we set it to `false`.
                     if !presented {
                         // #823: pass the join so the teardown counter bump
                         // waits (bounded) for any in-flight terminal-persist
@@ -210,9 +217,17 @@ public struct GameRoot<Route: Hashable & Sendable, TabRoot: View, Accessory: Vie
                     // #1058: belt-and-braces re-injection; the `\.theme`-level
                     // injection in `makeGameApp` already reaches cover content.
                     .environment(\.bannerSession, bannerSession)
+                    // #1132: the namespace goes outside the destination
+                    // modifier, which reads it.
+                    .boardZoomDestination(source: viewModel.boardZoomSource)
+                    .environment(\.boardZoomNamespace, liveZoomNamespace)
                 }
             }
             #endif
+    }
+
+    private var liveZoomNamespace: Namespace.ID? {
+        zoomMode == .live ? zoomNamespace : nil
     }
 
     private var shellContent: some View {
@@ -256,6 +271,9 @@ public struct GameRoot<Route: Hashable & Sendable, TabRoot: View, Accessory: Vie
         // #1080: the accessory's own externally-owned lease, scene-lifetime
         // via `accessoryLease` above.
         .environment(\.bannerAccessoryLease, accessoryLease)
+        // #1132: the thumbnails' side of the zoom.
+        .environment(\.boardZoomNamespace, liveZoomNamespace)
+        .environment(\.openBoard, BoardZoomOpener(origin: viewModel.zoomOrigin))
     }
 }
 
