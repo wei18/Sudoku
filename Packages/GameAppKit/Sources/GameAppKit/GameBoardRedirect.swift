@@ -12,6 +12,10 @@
 // The `path` binding handed to the destination is the path of the TAB the route
 // was pushed into (#1020); clearing the last entry returns that tab to its root
 // while the fullScreenCover appears on top.
+//
+// #1132: a hub card open on iOS normally never gets here
+// (`GameRootViewModel+BoardZoom`); the resume pill, deep links and other
+// pushes do.
 
 public import SwiftUI
 

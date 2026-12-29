@@ -21,6 +21,10 @@
 //     #768: Sudoku now supplies an inline icon+message+action block here
 //     instead of layering a system `.alert` on top of a blank shell.
 //   - the per-item tap action
+//   - `opensBoard` (#1132): whether that tap pushes a board. Only then does it
+//     go through `openBoard` (on iOS the root presents the pushed board from
+//     this card instead of pushing it). Other destinations, such as a
+//     completed card's review, push as usual. Required.
 //   - the `header` slot (#840): rendered ABOVE the content in every state —
 //     idle/loading/loaded/empty/failed — the same injected-slot shape the
 //     retired HOME scaffold used. Defaults to `EmptyView` so existing callers
@@ -61,6 +65,7 @@ where Item: Hashable & Sendable & Identifiable, Card: View, Failure: View, Empty
     private let failure: (String) -> Failure
     private let empty: () -> Empty
     private let onItemTap: (Item) -> Void
+    private let opensBoard: (Item) -> Bool
     private let header: Header
     private let loading: () -> Loading
 
@@ -89,6 +94,7 @@ where Item: Hashable & Sendable & Identifiable, Card: View, Failure: View, Empty
         @ViewBuilder failure: @escaping (String) -> Failure = { _ in Color.clear },
         @ViewBuilder empty: @escaping () -> Empty = { Color.clear },
         onItemTap: @escaping (Item) -> Void,
+        opensBoard: @escaping (Item) -> Bool,
         @ViewBuilder header: () -> Header = { EmptyView() },
         @ViewBuilder loading: @escaping () -> Loading = { ProgressView().controlSize(.large) }
     ) {
@@ -99,6 +105,7 @@ where Item: Hashable & Sendable & Identifiable, Card: View, Failure: View, Empty
         self.failure = failure
         self.empty = empty
         self.onItemTap = onItemTap
+        self.opensBoard = opensBoard
         self.header = header()
         self.loading = loading
     }
@@ -155,7 +162,7 @@ where Item: Hashable & Sendable & Identifiable, Card: View, Failure: View, Empty
                 LazyVGrid(columns: columns, spacing: cardGridGap) {
                     ForEach(items) { item in
                         Button {
-                            onItemTap(item)
+                            tap(item, opener: openBoard)
                         } label: {
                             card(item)
                         }
@@ -167,6 +174,14 @@ where Item: Hashable & Sendable & Identifiable, Card: View, Failure: View, Empty
         }
     }
 
+    /// Internal, not inlined in the button, so a test can drive the gate.
+    func tap(_ item: Item, opener: BoardZoomOpener) {
+        guard opensBoard(item) else { return onItemTap(item) }
+        // #1132: this card's thumbnail is the zoom source.
+        opener(from: .daily("\(item.id)")) { onItemTap(item) }
+    }
+
+    @Environment(\.openBoard) private var openBoard
     @Environment(\.horizontalSizeClass) private var sizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 

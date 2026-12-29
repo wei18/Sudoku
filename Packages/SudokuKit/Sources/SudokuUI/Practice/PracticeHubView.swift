@@ -28,6 +28,7 @@ internal import SudokuEngine
 public struct PracticeHubView: View {
     @Bindable private var viewModel: PracticeHubViewModel
     @Environment(\.theme) private var theme
+    @Environment(\.openBoard) private var openBoard
     // Gap between the 3 difficulty cards (#1021 Phase C) — content tier,
     // scales with Dynamic Type.
     @ScaledSpacing(.small) private var cardGap
@@ -85,8 +86,11 @@ public struct PracticeHubView: View {
                     // only `drawPuzzle` was called, leaving the puzzle id displayed
                     // inline with no affordance to navigate.
                     Task {
+                        // #1132: read before the draw; the player can pick
+                        // another card while it runs.
+                        let drawnDifficulty = viewModel.difficulty.rawValue
                         await viewModel.drawPuzzle()
-                        viewModel.playTapped()
+                        openBoard(from: .practice(drawnDifficulty)) { viewModel.playTapped() }
                     }
                 } label: {
                     // #797 (CR round 2) fixed dark mode: the prominent style's

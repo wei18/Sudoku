@@ -681,7 +681,7 @@ Asset Catalog color set(Sudoku 28 組、Minesweeper 34 組,共 62 組,**每一�
 | ~~M6~~ | ~~Tab badge 消失~~ | ~~0.2s fade out~~ | ~~同~~ | **已撤**:同 M5 |
 | M7 | 卡片 loading → loaded | shimmer(100–500ms) | 靜態 placeholder(出貨的靜態骨架已等於此列) | — |
 | M8 | Tab 切換 | 系統預設 | 系統處理 | — |
-| M9 | 縮圖 → 盤面 shared-element | 矩形放大 + 交叉淡入 0.4s。**未實作(#1066 複核)→ #1132**:盤面以一般 cover / push 開啟 | **純 crossfade** | 【官方】 |
+| M9 | 縮圖 → 盤面 shared-element | 矩形放大 + 交叉淡入。iOS / iPadOS 用系統 zoom transition(cover),時長由系統決定(無公開 API 可設為原訂的 0.4s);沒有來源縮圖的開啟(resume pill、deep link、Next / Play Again)維持一般 cover;macOS 無此 API,維持 push(#1132) | **純 crossfade**(系統提供) | 【官方】 |
 | M10 | Completion 玻璃升起 | 由下升起 0.45s + 光暈 0.6s | **面板 fade 就位不位移** | 【官方】 |
 | M11 | G4 叢集進場 | 隨盤面就位淡入 0.25s | 同 | — |
 | **M12** | **Sudoku 填對數字** | 80ms scale 0.9→1.0;若行/列/宮完成則 180ms 淡光掃過 | 無縮放;淡光改靜態閃現 | **【官方】** |

@@ -134,6 +134,8 @@ public struct MinesweeperDailyHubView: View {
             // pass. The shell's default `Color.clear` failure overlay is
             // correctly unreachable here, same as Sudoku's `DailyHubView`.
             onItemTap: { card in viewModel.cardTapped(card) },
+            // #1132: a completed card opens its review, not a board.
+            opensBoard: { !$0.isCompleted },
             header: {
                 // spacing-exempt: gap uses the same tier as the header's own
                 // horizontal/top insets below — not a new spacing decision.

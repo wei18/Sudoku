@@ -112,7 +112,7 @@ rebuild changed the visuals and state machine, not the destinations)
 | Element → action | Destination | Presentation | Back/Close lands on |
 |---|---|---|---|
 | Completed PAST day's pip tap (today/missed pips inert — `tappablePipIndices`, `StreakHeaderView.swift:118`) | `dayTapped(_:)` (`DailyHubViewModel.swift`) — exactly 1 completed difficulty → opens review directly; >1 → `reviewPickerChoices` | 1 choice: push → `SUD-COMPLETION-REVIEW`. >1: `.confirmationDialog("Difficulty", …)` (`DailyHubView.swift:93-108`) → row tap → same push | picker: Cancel/scrim-tap → `dismissReviewPicker()`, stays on `SUD-DAILY-HUB`. Review: Close pops → `SUD-DAILY-HUB` |
-| Un-completed/in-progress card tap | `.board(puzzleId:)` | `GameBoardRedirect` → `modal-full` (iOS) / push (macOS) | Close/Leave → `SUD-DAILY-HUB` (modal dismiss or 1-entry pop) |
+| Un-completed/in-progress card tap | `.board(puzzleId:)` | `modal-full` directly, zooming from the card's thumbnail (iOS, #1132) / push (macOS) | Close/Leave → `SUD-DAILY-HUB` (modal dismiss or 1-entry pop) |
 | Completed card tap | async `openCompleted` → `.completion(puzzleId:elapsedSeconds:mistakeCount:)` | push → `SUD-COMPLETION-REVIEW` | Close pops → `SUD-DAILY-HUB` |
 | Completed card tap, snapshot load fails | falls back to `.board(puzzleId:)` (funneled error) | modal-full/push | as above |
 | Exhausted block "Practice" tap | `tryPracticeInstead()` swaps the last path entry `.daily` → `.practice` (#686 — the label promised a difficulty picker this hub doesn't have) | push (in place) → `SUD-PRACTICE-HUB` | — |

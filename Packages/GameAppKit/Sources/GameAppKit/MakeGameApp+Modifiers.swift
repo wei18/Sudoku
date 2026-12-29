@@ -22,8 +22,9 @@
 // #1054: DEBUG macOS builds also get the capture-window hook for the
 // ScreenCaptureKit glass probe (`UITestMacCaptureWindow.swift`).
 //
-// #1131 / #1133: the app root's live-motion opt-ins (loading shimmer, G4
-// cluster entrance fade) are switched on here, side by side.
+// #1131 / #1133 / #1132: the app root's live-motion opt-ins (loading shimmer,
+// G4 cluster entrance fade, thumbnail-to-board zoom) are switched on here,
+// side by side.
 
 internal import SwiftUI
 internal import GameShellUI
@@ -31,7 +32,7 @@ internal import MonetizationUI
 
 extension View {
     /// Applies what every game's root view carries: the live-motion
-    /// environment (#1131 / #1133) and the theme-tinted ATT primer sheet.
+    /// environment (#1131 / #1133 / #1132) and the theme-tinted ATT primer sheet.
     /// See file header for the #557 rationale.
     @MainActor
     func universalRootModifiers(
@@ -44,14 +45,16 @@ extension View {
             // ScreenCaptureKit glass probe; a no-op without its launch argument.
             .uitestMacCaptureWindow()
             #endif
-            // #1131 / #1133: the app composition root is the ONLY place
-            // wall-clock motion goes live; leaf views default to `.frozen` /
-            // `.settled` so snapshots/captures stay deterministic (see
-            // `ShimmerClock`, `BoardControlClusterEntranceMode`). Not in
+            // #1131 / #1133 / #1132: the app composition root is the ONLY place
+            // motion goes live; leaf views default to `.frozen` / `.settled` /
+            // `.inert` so snapshots/captures stay deterministic (see
+            // `ShimmerClock`, `BoardControlClusterEntranceMode`,
+            // `BoardZoomMode`). Not in
             // GameRoot: tests host that. This wraps `GameRoot`, so board
-            // covers and pushed boards inherit both.
+            // covers and pushed boards inherit them.
             .environment(\.shimmerClock, .live)
             .environment(\.boardControlClusterEntranceMode, .live)
+            .environment(\.boardZoomMode, .live)
             .attPrimerSheet(
                 attPrimer,
                 accentColor: theme.accent.primary.resolved,

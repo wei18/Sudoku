@@ -19,9 +19,9 @@
 // skip the fetch and no-op `resumeTapped()`.
 //
 // SDD-003 Epic 1: adds modal game presentation (`presentGame` / `dismissGame`).
-// Board routes that previously pushed onto `path` now use `presentGame(route:)`
-// from the per-game RouteFactory or hub VMs; `GameRoot` presents them as a
-// `fullScreenCover`. The leave flow is now owned by the unified PauseOverlayView
+// Hub VMs still push board routes. On iOS a card open goes straight to the cover
+// (#1132, `+BoardZoom`) and other pushes go through `GameBoardRedirect`;
+// `GameRoot` presents both as a `fullScreenCover`. The leave flow is now owned by the unified PauseOverlayView
 // inside each board — the former ✕ button + `requestLeave` / `cancelLeave` /
 // `confirmLeave` / `isShowingLeaveConfirmation` cycle has been removed.
 
@@ -61,7 +61,7 @@ public final class GameRootViewModel<Route: Hashable & Sendable> {
     // MARK: - Epic 1: Modal game presentation (SDD-003)
 
     /// The route currently presented as a fullScreenCover game modal.
-    /// Set by `presentGame(route:)`; cleared by `dismissGame()`.
+    /// Set by `present(_:from:)`; cleared by `dismissGame()`.
     public private(set) var activeGameRoute: Route?
 
     /// Drives the `.fullScreenCover(isPresented:)` binding in `GameRoot`.
@@ -78,6 +78,11 @@ public final class GameRootViewModel<Route: Hashable & Sendable> {
     /// a `fullScreenCover` dismisses (#761: sim-verified — no re-fire on the
     /// real Close → Leave flow, only on the board's own transient open/close).
     public private(set) var sessionTeardownCount: Int = 0
+
+    // #1132: see `GameRootViewModel+BoardZoom.swift`.
+    let zoomOrigin = BoardZoomOrigin()
+    /// The thumbnail the presented board zooms from; `nil` = plain cover.
+    private(set) var boardZoomSource: BoardZoomSourceID?
 
     // MARK: - Game Center signed-out alert (#513 fix)
 
@@ -221,6 +226,8 @@ public final class GameRootViewModel<Route: Hashable & Sendable> {
     ) {
         if newPath.count < path(for: tab).count {
             handlePathShrink(persistJoin: persistJoin)
+        } else if newPath.count > path(for: tab).count, consumeCardOpen(newPath, for: tab) {
+            return
         }
         paths[tab] = newPath
     }
@@ -266,17 +273,24 @@ public final class GameRootViewModel<Route: Hashable & Sendable> {
 
     // MARK: - Epic 1: Modal presentation (SDD-003)
 
-    /// Present a game board as a fullScreenCover modal. Called from per-app
-    /// hub VMs (DailyHub / PracticeHub) when the player taps a board card.
-    /// Replaces the former `path.append(boardRoute)` pattern.
+    /// Present a game board as a fullScreenCover modal. Called by
+    /// `GameBoardRedirect` and by Next / Play Again; a hub card open goes
+    /// through `consumeCardOpen`.
     public func presentGame(route: Route) {
+        present(route, from: nil)
+    }
+
+    /// #1132: `source` outlives `dismissGame()` so the cover can shrink back
+    /// into it.
+    func present(_ route: Route, from source: BoardZoomSourceID?) {
+        boardZoomSource = source
         activeGameRoute = route
         isGamePresented = true
     }
 
     /// Dismiss the modal game. Called by SwiftUI's `isPresented` binding setter
-    /// (interactive dismiss — disabled for fullScreenCover, so in practice this
-    /// fires when the board's `dismiss()` environment action collapses the cover).
+    /// (interactive dismiss is disabled explicitly, because the #1132 zoom would
+    /// add one, so in practice this fires when the board's `dismiss()` environment action collapses the cover).
     /// Safe to call when nothing is presented.
     ///
     /// - Parameter persistJoin: #823 — the shared `TerminalPersistJoin` the
